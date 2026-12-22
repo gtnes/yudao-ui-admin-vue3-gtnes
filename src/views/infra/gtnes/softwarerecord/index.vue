@@ -230,14 +230,14 @@
         label="创建时间"
         align="center"
         prop="createTime"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
         width="180px"
       /> -->
       <el-table-column
         label="更新时间"
         align="center"
         prop="updateTime"
-        :formatter="dateFormatter"
+        :formatter="dateTimeColumnFormatter"
         width="180px"
       />
       <el-table-column label="操作" align="center" min-width="120px">
@@ -278,7 +278,7 @@
 <script setup lang="ts">
 import { getIntDictOptions } from '@/utils/dict'
 import { DICT_TYPE } from '@/utils/constants/dict-enum'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateTimeColumnFormatter } from '@/utils/date'
 import download from '@/utils/download'
 import { SoftwareRecordApi, SoftwareRecordVO } from '@/api/infra/gtnes/softwarerecord'
 import SoftwareRecordForm from './SoftwareRecordForm.vue'

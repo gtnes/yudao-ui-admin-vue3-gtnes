@@ -135,6 +135,7 @@ const resetForm = () => {
     name: undefined,
     version: undefined,
     platform: undefined,
+    bit: undefined,
     description: undefined,
     downloadUrl: undefined,
   }

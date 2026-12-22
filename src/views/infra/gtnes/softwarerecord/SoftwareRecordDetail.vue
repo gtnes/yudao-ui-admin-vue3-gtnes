@@ -27,7 +27,6 @@
 <script setup lang="ts">
 import { SoftwareRecordApi } from '@/api/infra/gtnes/softwarerecord'
 import { ref } from 'vue'
-import { dateFormatter } from '@/utils/formatTime'
 import { getIntDictOptions } from '@/utils/dict'
 import { DICT_TYPE } from '@/utils/constants/dict-enum'
 
