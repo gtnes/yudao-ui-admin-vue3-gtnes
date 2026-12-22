@@ -86,8 +86,12 @@ async function handleExport() {
 /** 初始化 */
 onMounted(async () => {
   await handleRefresh()
-  // 加载支付应用选项
-  await appSelectRef.value?.loadAppList()
+  // 加载支付应用选项（失败不阻断页面，错误已由请求拦截器提示）
+  try {
+    await appSelectRef.value?.loadAppList()
+  } catch {
+    // 忽略应用列表加载失败
+  }
 })
 </script>
 

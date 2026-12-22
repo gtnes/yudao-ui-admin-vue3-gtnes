@@ -2,7 +2,7 @@
 <script lang="ts" setup>
 import type { PayAppRespVO } from '@/api/pay/app'
 
-import { getSimpleAppList } from '@/api/pay/app'
+import { getAppList } from '@/api/pay/app'
 
 defineOptions({ name: 'PayAppSelect' })
 
@@ -23,7 +23,7 @@ const appOptions = ref<PayAppRespVO[]>([])
 
 /** 加载支付应用列表：由父页在自身列表加载成功后调用，失败时向调用方抛出 */
 async function loadAppList() {
-  appOptions.value = await getSimpleAppList()
+  appOptions.value = await getAppList()
 }
 
 /** 格式化选中值 */
