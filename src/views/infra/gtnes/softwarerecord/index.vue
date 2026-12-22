@@ -276,7 +276,8 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions, DICT_TYPE } from '@/utils/dict'
+import { getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { SoftwareRecordApi, SoftwareRecordVO } from '@/api/infra/gtnes/softwarerecord'

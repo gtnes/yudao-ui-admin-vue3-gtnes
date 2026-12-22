@@ -1,82 +1,150 @@
 import request from '@/config/axios'
 
-// IoT 产品 VO
-export interface ProductVO {
+/** IoT 产品分页 Request VO */
+export interface IotProductPageReqVO extends PageParam {
+  name?: string // 产品名称
+  productKey?: string // 产品标识
+}
+
+/** IoT 产品新增/修改 Request VO */
+export interface IotProductSaveReqVO {
+  id?: number // 产品编号
+  name: string // 产品名称
+  productKey?: string // 产品 Key
+  categoryId: number // 产品分类编号
+  icon?: string // 产品图标
+  picUrl?: string // 产品图片
+  description?: string // 产品描述
+  deviceType: number // 设备类型，参见 IotProductDeviceTypeEnum 枚举
+  netType?: number // 联网方式，参见 IotNetTypeEnum 枚举
+  protocolType: string // 协议类型，参见 IotProtocolTypeEnum 枚举
+  serializeType: string // 序列化类型，参见 IotSerializeTypeEnum 枚举
+  registerEnabled?: boolean // 是否开启动态注册
+}
+
+/** IoT 产品 Response VO */
+export interface IotProductRespVO {
   id: number // 产品编号
   name: string // 产品名称
   productKey: string // 产品标识
-  protocolId: number // 协议编号
-  categoryId: number // 产品所属品类标识符
-  categoryName?: string // 产品所属品类名称
-  icon: string // 产品图标
-  picUrl: string // 产品图片
-  description: string // 产品描述
-  validateType: number // 数据校验级别
-  status: number // 产品状态
-  deviceType: number // 设备类型
-  netType: number // 联网方式
-  protocolType: number // 接入网关协议
-  dataFormat: number // 数据格式
-  deviceCount: number // 设备数量
+  productSecret?: string // 产品密钥
+  registerEnabled?: boolean // 是否开启动态注册
+  categoryId: number // 产品分类编号
+  categoryName?: string // 产品分类名称
+  icon?: string // 产品图标
+  picUrl?: string // 产品图片
+  description?: string // 产品描述
+  status: number // 产品状态，参见 IotProductStatusEnum 枚举
+  deviceType: number // 设备类型，参见 IotProductDeviceTypeEnum 枚举
+  netType?: number // 联网方式，参见 IotNetTypeEnum 枚举
+  protocolType: string // 协议类型，参见 IotProtocolTypeEnum 枚举
+  serializeType: string // 序列化类型，参见 IotSerializeTypeEnum 枚举
+  scriptContent?: string // 数据解析脚本（JS ES5）
+  scriptEnabled?: boolean // 是否启用数据解析脚本
   createTime: Date // 创建时间
 }
 
-// IOT 数据校验级别枚举类
-export enum ValidateTypeEnum {
-  WEAK = 0, // 弱校验
-  NONE = 1 // 免校验
-}
-// IOT 产品设备类型枚举类 0: 直连设备, 1: 网关子设备, 2: 网关设备
-export enum DeviceTypeEnum {
-  DEVICE = 0, // 直连设备
-  GATEWAY_SUB = 1, // 网关子设备
-  GATEWAY = 2 // 网关设备
-}
-// IOT 数据格式枚举类
-export enum DataFormatEnum {
-  JSON = 0, // 标准数据格式（JSON）
-  CUSTOMIZE = 1 // 透传/自定义
+/** IoT 产品数据解析脚本更新 Request VO（只提交需要修改的字段） */
+export interface IotProductScriptUpdateReqVO {
+  id: number // 产品编号
+  scriptContent?: string // 数据解析脚本（JS ES5）；空字符串表示清空，仅在停用时允许
+  scriptEnabled?: boolean // 是否启用数据解析脚本
 }
 
-// IoT 产品 API
-export const ProductApi = {
-  // 查询产品分页
-  getProductPage: async (params: any) => {
-    return await request.get({ url: `/iot/product/page`, params })
-  },
+/** IoT 产品数据解析脚本调试 Request VO */
+export interface IotProductScriptDebugReqVO {
+  id: number // 产品编号
+  scriptContent: string // 数据解析脚本（JS ES5）
+  direction: string // 方向，参见 IotProductScriptDirectionEnum 枚举
+  inputHex?: string // 上行原始字节的 HEX（decode 时必填，允许空格）
+  message?: {
+    method: string // 请求方法，参见 IotDeviceMessageMethodEnum 枚举；只支持 thing.property.set、thing.service.invoke
+    requestId?: string // 请求编号，为空时使用 debug
+    params?: any // 请求参数
+  } // 下行指令（encode 时必填）
+}
 
-  // 查询产品详情
-  getProduct: async (id: number) => {
-    return await request.get({ url: `/iot/product/get?id=` + id })
-  },
+/** IoT 产品数据解析脚本调试失败信息 */
+export interface IotProductScriptDebugError {
+  type: 'ERROR' | 'TIMEOUT' | 'REJECTED' | 'OUTPUT_INVALID' | 'ENCODE_EMPTY' // 类型
+  message: string // 错误信息
+  line?: number // 出错行号
+}
 
-  // 新增产品
-  createProduct: async (data: ProductVO) => {
-    return await request.post({ url: `/iot/product/create`, data })
-  },
+/** IoT 产品数据解析脚本调试 Response VO */
+export interface IotProductScriptDebugRespVO {
+  success: boolean // 是否成功
+  durationMs: number // 执行耗时（毫秒）
+  message?: Record<string, unknown> | null // decode：解析出的消息；为空表示没有业务消息（只记录原始消息）
+  standard?: boolean // encode：是否走标准 JSON 下发
+  outputHex?: string // encode：下行字节的 HEX
+  error?: IotProductScriptDebugError // 失败信息
+}
 
-  // 修改产品
-  updateProduct: async (data: ProductVO) => {
-    return await request.put({ url: `/iot/product/update`, data })
-  },
+/** 查询产品分页 */
+export const getProductPage = async (params: IotProductPageReqVO) => {
+  return await request.get<PageResult<IotProductRespVO>>({ url: `/iot/product/page`, params })
+}
 
-  // 删除产品
-  deleteProduct: async (id: number) => {
-    return await request.delete({ url: `/iot/product/delete?id=` + id })
-  },
+/** 查询产品 */
+export const getProduct = async (id: number) => {
+  return await request.get<IotProductRespVO | null>({ url: `/iot/product/get?id=` + id })
+}
 
-  // 导出产品 Excel
-  exportProduct: async (params) => {
-    return await request.download({ url: `/iot/product/export-excel`, params })
-  },
+/** 新增产品 */
+export const createProduct = async (data: IotProductSaveReqVO) => {
+  return await request.post<number>({ url: `/iot/product/create`, data })
+}
 
-  // 更新产品状态
-  updateProductStatus: async (id: number, status: number) => {
-    return await request.put({ url: `/iot/product/update-status?id=` + id + `&status=` + status })
-  },
+/** 更新产品 */
+export const updateProduct = async (data: IotProductSaveReqVO) => {
+  return await request.put<boolean>({ url: `/iot/product/update`, data })
+}
 
-  // 查询产品（精简）列表
-  getSimpleProductList() {
-    return request.get({ url: '/iot/product/simple-list' })
-  }
+/** 删除产品 */
+export const deleteProduct = async (id: number) => {
+  return await request.delete<boolean>({ url: `/iot/product/delete?id=` + id })
+}
+
+/** 导出产品 Excel */
+export const exportProduct = async (params: IotProductPageReqVO) => {
+  return await request.download({ url: `/iot/product/export-excel`, params })
+}
+
+/** 更新产品状态 */
+export const updateProductStatus = async (id: number, status: number) => {
+  return await request.put<boolean>({
+    url: `/iot/product/update-status?id=` + id + `&status=` + status
+  })
+}
+
+/** 更新产品数据解析脚本 */
+export const updateProductScript = async (data: IotProductScriptUpdateReqVO) => {
+  return await request.put<boolean>({ url: `/iot/product/update-script`, data })
+}
+
+/** 调试产品数据解析脚本 */
+export const debugProductScript = async (data: IotProductScriptDebugReqVO) => {
+  return await request.post<IotProductScriptDebugRespVO>({ url: `/iot/product/debug-script`, data })
+}
+
+/** 同步产品属性表结构到时序库 */
+export const syncProductPropertyTable = async (id: number) => {
+  return await request.post<boolean>({ url: `/iot/product/sync-property-table?id=${id}` })
+}
+
+/** 查询产品精简列表 */
+export const getSimpleProductList = async (deviceType?: number) => {
+  return await request.get<IotProductRespVO[]>({
+    url: '/iot/product/simple-list',
+    params: { deviceType }
+  })
+}
+
+/** 按产品标识查询产品 */
+export const getProductByKey = async (productKey: string) => {
+  return await request.get<IotProductRespVO | null>({
+    url: `/iot/product/get-by-key`,
+    params: { productKey }
+  })
 }

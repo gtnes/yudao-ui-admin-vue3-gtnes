@@ -16,7 +16,7 @@
           class="!w-240px"
         >
           <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.SOFTWARE_NAME)"
+            v-for="dict in getStringDictOptions(DICT_TYPE.SOFTWARE_NAME)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
@@ -139,7 +139,8 @@
 </template>
 
 <script setup lang="ts">
-import { getIntDictOptions, getStrDictOptions, DICT_TYPE } from '@/utils/dict'
+import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { SoftwareManageApi, SoftwareManageVO } from '@/api/infra/gtnes/softwareManage'

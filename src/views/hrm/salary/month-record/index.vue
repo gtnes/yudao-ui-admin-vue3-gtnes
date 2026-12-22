@@ -1,0 +1,409 @@
+<!-- 月度工资表页 -->
+<script lang="ts" setup>
+import type { HrmSalaryOptionValueVO } from '@/api/hrm/salary/config/option'
+import type { HrmSalaryMonthRecordRespVO } from '@/api/hrm/salary/month-record'
+import type { HrmSalaryMonthEmployeeRecordRespVO } from '@/api/hrm/salary/month-record/employee'
+import {
+  createNextSalaryMonthRecord,
+  deleteSalaryMonthRecord,
+  getLastSalaryMonthRecord,
+  getSalaryMonthOptionSummary,
+  getSalaryMonthRecord
+} from '@/api/hrm/salary/month-record'
+import {
+  getSalaryMonthEmployeeChangeCount,
+  getSalaryMonthEmployeeRecordPage
+} from '@/api/hrm/salary/month-record/employee'
+import { DeptSelect } from '@/views/system/dept/components'
+import { HrmSalaryEmployeeChangeType, HrmSalaryMonthStatus } from '@/utils/constants'
+import {
+  formatHrmDateRange,
+  formatHrmDays,
+  formatHrmMoney,
+  getSalaryLeafOptions,
+  getSalaryOptionValue
+} from '@/views/hrm/utils'
+
+import SalaryBatchEmployeeRecordForm from './modules/salary-batch-employee-record-form.vue'
+import SalaryMonthComputeForm from './modules/salary-month-compute-form.vue'
+import SalaryPayrollReadinessAlert from './modules/salary-payroll-readiness-alert.vue'
+import SalarySlipSendForm from '../slip/send-record/salary-slip-send-form.vue'
+
+defineOptions({ name: 'HrmSalaryMonthRecord' })
+
+const message = useMessage()
+const pageLoading = ref(false)
+const createLoading = ref(false)
+const record = ref<Partial<HrmSalaryMonthRecordRespVO>>({}) // 工资表
+const loading = ref(false) // 员工工资加载中
+const total = ref(0)
+const list = ref<HrmSalaryMonthEmployeeRecordRespVO[]>([])
+const employeeChangeCount = ref<Record<number, number>>({})
+const summaryList = ref<HrmSalaryOptionValueVO[]>([])
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10,
+  monthRecordId: undefined as number | undefined,
+  employeeName: undefined as string | undefined,
+  jobNumber: undefined as string | undefined,
+  deptId: undefined as number | undefined,
+  employeeChangeType: HrmSalaryEmployeeChangeType.ALL
+})
+const batchFormRef = ref<InstanceType<typeof SalaryBatchEmployeeRecordForm>>()
+const computeFormRef = ref<InstanceType<typeof SalaryMonthComputeForm>>()
+const slipSendFormRef = ref<InstanceType<typeof SalarySlipSendForm>>()
+const readinessAlertRef = ref<InstanceType<typeof SalaryPayrollReadinessAlert>>()
+const isArchived = computed(() => record.value.status === HrmSalaryMonthStatus.HISTORY)
+const isComputed = computed(() => record.value.status === HrmSalaryMonthStatus.COMPUTED)
+const isWritable = computed(() => !isArchived.value)
+const employeeChangeTabs = [
+  { type: HrmSalaryEmployeeChangeType.ALL, label: '计薪人数' },
+  { type: HrmSalaryEmployeeChangeType.ENTRY, label: '新入职' },
+  { type: HrmSalaryEmployeeChangeType.LEAVE, label: '离职' },
+  { type: HrmSalaryEmployeeChangeType.REGULAR, label: '转正' },
+  { type: HrmSalaryEmployeeChangeType.TRANSFER, label: '调岗' }
+]
+const optionColumns = computed(() => getSalaryLeafOptions(record.value.optionHeaders))
+const summaryMap = computed<Record<number, number>>(() =>
+  Object.fromEntries(
+    summaryList.value
+      .filter((option) => option.code !== undefined)
+      .map((option) => [option.code, Number(option.value || 0)])
+  )
+)
+
+/** 查询工资表 */
+async function getRecord() {
+  if (!record.value.id) {
+    return
+  }
+  record.value = await getSalaryMonthRecord(record.value.id)
+}
+
+/** 查询员工工资明细 */
+async function handleRefresh() {
+  if (!queryParams.monthRecordId) {
+    list.value = []
+    total.value = 0
+    return
+  }
+  loading.value = true
+  try {
+    const data = await getSalaryMonthEmployeeRecordPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 查询员工异动分类数量 */
+async function getEmployeeChangeCount() {
+  if (!queryParams.monthRecordId) {
+    employeeChangeCount.value = {}
+    return
+  }
+  employeeChangeCount.value = await getSalaryMonthEmployeeChangeCount(queryParams)
+}
+
+/** 刷新工资表 */
+async function refreshData() {
+  await Promise.all([
+    getRecord(),
+    handleRefresh(),
+    getEmployeeChangeCount(),
+    getSummary(),
+    getReadiness()
+  ])
+}
+
+/** 搜索 */
+async function handleQuery() {
+  queryParams.pageNo = 1
+  await Promise.all([handleRefresh(), getEmployeeChangeCount(), getSummary()])
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryParams.employeeName = undefined
+  queryParams.jobNumber = undefined
+  queryParams.deptId = undefined
+  handleQuery()
+}
+
+/** 切换员工异动分类 */
+function handleTabChange() {
+  queryParams.pageNo = 1
+  Promise.all([handleRefresh(), getSummary()])
+}
+
+/** 打开批量编辑 */
+function openBatchEdit() {
+  batchFormRef.value?.open(record.value, queryParams)
+}
+
+/** 初始化工资表 */
+async function handleCreate() {
+  createLoading.value = true
+  try {
+    await createNextSalaryMonthRecord()
+    message.success('新建成功')
+    await init()
+  } finally {
+    createLoading.value = false
+  }
+}
+
+/** 创建下月工资表 */
+async function handleCreateNext() {
+  try {
+    await message.confirm(
+      '新建下月工资表后，当前工资表将归入历史工资且不可修改。请确认要新建下月工资表吗？'
+    )
+  } catch {
+    return
+  }
+  await createNextSalaryMonthRecord()
+  message.success('新建成功')
+  await init()
+}
+
+/** 打开发送工资条表单 */
+function openSlipSendForm() {
+  if (record.value.id) {
+    slipSendFormRef.value?.open(record.value.id)
+  }
+}
+
+/** 删除工资表 */
+async function handleDelete() {
+  if (!record.value.id) {
+    return
+  }
+  try {
+    await message.delConfirm(
+      '删除当前工资表后，上月工资表将恢复为当前工资表且支持修改。请确认要删除当前工资表吗？'
+    )
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteSalaryMonthRecord(record.value.id)
+  message.success('删除成功')
+  await init()
+}
+
+/** 查询工资项汇总 */
+async function getSummary() {
+  if (!record.value.id) {
+    summaryList.value = []
+    return
+  }
+  summaryList.value = await getSalaryMonthOptionSummary(queryParams)
+}
+
+/** 计算工资项合计行 */
+function getSummaries({ columns }: { columns: Array<{ property?: string }> }) {
+  return columns.map((column, index) => {
+    if (index === 0) {
+      return '合计'
+    }
+    const optionCode = Number(column.property?.replace('option-', ''))
+    return Number.isSafeInteger(optionCode) ? formatHrmMoney(summaryMap.value[optionCode]) : ''
+  })
+}
+
+/** 查询薪资核算准备状态 */
+async function getReadiness() {
+  await nextTick()
+  await readinessAlertRef.value?.refresh()
+}
+
+/** 初始化 */
+async function init() {
+  pageLoading.value = true
+  try {
+    record.value = (await getLastSalaryMonthRecord()) || {}
+    queryParams.monthRecordId = record.value.id
+    queryParams.pageNo = 1
+    if (!record.value.id) {
+      list.value = []
+      total.value = 0
+      employeeChangeCount.value = {}
+      summaryList.value = []
+      return
+    }
+    await Promise.all([handleRefresh(), getEmployeeChangeCount(), getSummary(), getReadiness()])
+  } finally {
+    pageLoading.value = false
+  }
+}
+
+/** 初始化 */
+onMounted(init)
+</script>
+
+<template>
+  <DocAlert title="【薪资】月度工资、工资条" url="https://doc.iocoder.cn/hrm/salary/payroll/" />
+
+  <ContentWrap v-loading="pageLoading">
+    <template v-if="record.id">
+      <div class="flex items-center">
+        <span class="text-18px font-bold">月度工资表</span>
+        <span class="ml-8px text-14px text-[var(--el-text-color-secondary)]">
+          （计薪周期：{{ formatHrmDateRange(record.startTime, record.endTime) }}）
+        </span>
+      </div>
+
+      <!-- 搜索工作栏 -->
+      <ElForm :inline="true" :model="queryParams" class="mt-16px -mb-15px" label-width="68px">
+        <ElFormItem label="员工姓名" prop="employeeName">
+          <ElInput
+            v-model="queryParams.employeeName"
+            class="!w-240px"
+            clearable
+            placeholder="请输入员工姓名"
+            @keyup.enter="handleQuery"
+          />
+        </ElFormItem>
+        <ElFormItem label="工号" prop="jobNumber">
+          <ElInput
+            v-model="queryParams.jobNumber"
+            class="!w-240px"
+            clearable
+            placeholder="请输入工号"
+            @keyup.enter="handleQuery"
+          />
+        </ElFormItem>
+        <ElFormItem label="部门" prop="deptId">
+          <DeptSelect v-model="queryParams.deptId" class="!w-240px" placeholder="请选择部门" />
+        </ElFormItem>
+        <ElFormItem>
+          <ElButton @click="handleQuery"> <Icon class="mr-5px" icon="ep:search" />搜索 </ElButton>
+          <ElButton @click="handleReset"> <Icon class="mr-5px" icon="ep:refresh" />重置 </ElButton>
+          <ElButton
+            v-if="isWritable"
+            v-hasPermi="['hrm:salary:month-record:update']"
+            plain
+            type="primary"
+            @click="openBatchEdit"
+          >
+            <Icon class="mr-5px" icon="ep:edit" />在线编辑
+          </ElButton>
+          <ElButton
+            v-if="isWritable"
+            v-hasPermi="['hrm:salary:month-record:compute']"
+            plain
+            type="primary"
+            @click="computeFormRef?.open(record)"
+          >
+            <Icon class="mr-5px" icon="ep:cpu" />核算工资
+          </ElButton>
+          <ElButton
+            v-if="isComputed"
+            v-hasPermi="['hrm:salary:slip:create']"
+            plain
+            type="primary"
+            @click="openSlipSendForm"
+          >
+            <Icon class="mr-5px" icon="ep:promotion" />发送工资条
+          </ElButton>
+          <ElButton
+            v-hasPermi="['hrm:salary:month-record:create']"
+            plain
+            type="primary"
+            @click="handleCreateNext"
+          >
+            <Icon class="mr-5px" icon="ep:plus" />创建下月工资表
+          </ElButton>
+          <ElButton
+            v-if="isWritable"
+            v-hasPermi="['hrm:salary:month-record:delete']"
+            plain
+            type="danger"
+            @click="handleDelete"
+          >
+            <Icon class="mr-5px" icon="ep:delete" />删除工资表
+          </ElButton>
+        </ElFormItem>
+      </ElForm>
+
+      <ElAlert
+        v-if="isArchived"
+        :closable="false"
+        class="!mt-8px"
+        show-icon
+        title="当前工资表已归档，仅可查询。"
+        type="info"
+      />
+      <!-- 核算准备提示 -->
+      <SalaryPayrollReadinessAlert ref="readinessAlertRef" :month-record-id="record.id" />
+    </template>
+
+    <!-- 空状态 -->
+    <ElEmpty v-else description="暂无月度工资表">
+      <ElButton
+        v-hasPermi="['hrm:salary:month-record:create']"
+        :loading="createLoading"
+        type="primary"
+        @click="handleCreate"
+      >
+        初始化月度工资表
+      </ElButton>
+    </ElEmpty>
+  </ContentWrap>
+
+  <!-- 列表 -->
+  <ContentWrap v-if="record.id">
+    <ElTabs v-model="queryParams.employeeChangeType" @tab-change="handleTabChange">
+      <ElTabPane v-for="tab in employeeChangeTabs" :key="tab.type" :name="tab.type">
+        <template #label>{{ tab.label }}（{{ employeeChangeCount[tab.type] || 0 }}）</template>
+      </ElTabPane>
+    </ElTabs>
+
+    <ElTable
+      v-loading="loading"
+      :data="list"
+      :show-overflow-tooltip="true"
+      :stripe="true"
+      :summary-method="getSummaries"
+      border
+      show-summary
+    >
+      <ElTableColumn fixed="left" label="姓名" min-width="130" prop="employeeName" />
+      <ElTableColumn label="工号" prop="jobNumber" width="120" />
+      <ElTableColumn label="部门" min-width="130" prop="deptName" />
+      <ElTableColumn label="岗位" min-width="130" prop="postName" />
+      <ElTableColumn align="right" label="计薪天数" width="110">
+        <template #default="scope">{{ formatHrmDays(scope.row.needWorkDay) }}</template>
+      </ElTableColumn>
+      <ElTableColumn align="right" label="实际计薪天数" width="130">
+        <template #default="scope">{{ formatHrmDays(scope.row.actualWorkDay) }}</template>
+      </ElTableColumn>
+      <ElTableColumn
+        v-for="option in optionColumns"
+        :key="option.code"
+        :label="option.name"
+        :prop="`option-${option.code}`"
+        align="right"
+        min-width="120"
+      >
+        <template #default="scope">
+          {{ formatHrmMoney(getSalaryOptionValue(scope.row, option.code)) }}
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      v-model:limit="queryParams.pageSize"
+      v-model:page="queryParams.pageNo"
+      :total="total"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 员工工资批量编辑、工资核算和工资条发放弹窗 -->
+  <SalaryBatchEmployeeRecordForm ref="batchFormRef" @success="refreshData" />
+  <SalaryMonthComputeForm ref="computeFormRef" @success="refreshData" />
+  <SalarySlipSendForm ref="slipSendFormRef" />
+</template>

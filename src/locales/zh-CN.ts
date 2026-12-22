@@ -1,4 +1,22 @@
 export default {
+  layout: {
+    expandNavigation: '展开导航',
+    collapseNavigation: '收起导航',
+    closeNavigation: '关闭导航菜单',
+    mainNavigation: '主导航',
+    switchLanguage: '切换语言',
+    toggleDarkMode: '切换暗黑模式',
+    switchLayout: '切换页面布局',
+    layoutTitle: '页面布局',
+    layoutHint: '选择后立即生效',
+    enterFullscreen: '全屏',
+    exitFullscreen: '退出全屏',
+    menuSearch: '菜单搜索',
+    menuSearchPlaceholder: '请输入菜单内容',
+    switchSize: '切换尺寸',
+    message: '站内信',
+    openChat: '打开即时通讯'
+  },
   common: {
     inputText: '请输入',
     selectText: '请选择',
@@ -23,6 +41,9 @@ export default {
     closeTheRightTab: '关闭右侧标签页',
     closeOther: '关闭其他标签页',
     closeAll: '关闭全部标签页',
+    scrollTagsLeft: '向左滚动标签页',
+    scrollTagsRight: '向右滚动标签页',
+    moreTabActions: '更多标签页操作',
     prevLabel: '上一步',
     nextLabel: '下一步',
     skipLabel: '跳过',
@@ -44,6 +65,8 @@ export default {
     importMessage: '是否确认导入数据项？',
     createSuccess: '新增成功',
     updateSuccess: '修改成功',
+    saveSuccess: '保存成功',
+    operationSuccess: '操作成功',
     delMessage: '是否删除所选中数据？',
     delDataMessage: '是否删除数据？',
     delNoData: '请选择需要删除的数据',
@@ -54,7 +77,13 @@ export default {
     updateTime: '更新时间',
     copy: '复制',
     copySuccess: '复制成功',
-    copyError: '复制失败'
+    copyError: '复制失败',
+    lengthRange: '长度在 {min} 到 {max} 个字符',
+    notSpace: '不能包含空格',
+    notSpecialCharacters: '不能包含特殊字符',
+    phone: '请输入正确的手机号码',
+    email: '请输入正确的邮箱',
+    maxlength: '长度不能超过 {max} 个字符'
   },
   lock: {
     lockScreen: '锁定屏幕',
@@ -91,6 +120,7 @@ export default {
     sizeIcon: '尺寸图标',
     localeIcon: '多语言图标',
     messageIcon: '消息图标',
+    imIcon: '即时通讯图标',
     tagsView: '标签页',
     tagsViewImmerse: '标签页沉浸',
     logo: '标志',
@@ -98,6 +128,12 @@ export default {
     fixedHeader: '固定头部',
     headerTheme: '头部主题',
     cutMenu: '切割菜单',
+    vertical: '垂直',
+    twoColumn: '双列菜单',
+    horizontal: '水平',
+    headerSidebarNav: '侧边导航',
+    mixedMenu: '混合垂直',
+    headerTwoColumn: '混合双列',
     copy: '拷贝',
     clearAndReset: '清除缓存并且重置',
     copySuccess: '拷贝成功',
@@ -128,7 +164,7 @@ export default {
     remember: '记住我',
     hasUser: '已有账号？去登录',
     forgetPassword: '忘记密码?',
-    tenantNamePlaceholder: '请输入租户名称',
+    tenantNamePlaceholder: '请选择租户',
     usernamePlaceholder: '请输入用户名',
     passwordPlaceholder: '请输入密码',
     codePlaceholder: '请输入验证码',
@@ -147,9 +183,11 @@ export default {
     invalidTenantName: '无效的租户名称'
   },
   captcha: {
+    verify: '验证',
     verification: '请完成安全验证',
     slide: '向右滑动完成验证',
     point: '请依次点击',
+    code: '请输入验证码',
     success: '验证成功',
     fail: '验证失败'
   },
@@ -434,13 +472,14 @@ export default {
       oldPwdMsg: '请输入旧密码',
       newPwdMsg: '请输入新密码',
       cfPwdMsg: '请输入确认密码',
-      pwdRules: '长度在 6 到 20 个字符',
+      pwdRules: '长度为 4 到 16 个字符',
       diffPwd: '两次输入密码不一致'
     }
   },
   cropper: {
     selectImage: '选择图片',
     uploadSuccess: '上传成功',
+    imageTooBig: '图片超限',
     modalTitle: '头像上传',
     okText: '确认并上传',
     btn_reset: '重置',
@@ -450,7 +489,8 @@ export default {
     btn_scale_y: '垂直翻转',
     btn_zoom_in: '放大',
     btn_zoom_out: '缩小',
-    preview: '预览'
+    preview: '预览',
+    imageTypeError: '请选择图片格式的文件'
   },
   'OAuth 2.0': 'OAuth 2.0' // 避免菜单名是 OAuth 2.0 时，一直 warn 报错
 }

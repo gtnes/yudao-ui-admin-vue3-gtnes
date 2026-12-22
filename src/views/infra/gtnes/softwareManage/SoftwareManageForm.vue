@@ -10,7 +10,7 @@
       <el-form-item label="软件名称" prop="name">
         <el-select v-model="formData.name" placeholder="请选择软件名称">
           <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.SOFTWARE_NAME)"
+            v-for="dict in getStringDictOptions(DICT_TYPE.SOFTWARE_NAME)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
@@ -56,7 +56,8 @@
   </Dialog>
 </template>
 <script setup lang="ts">
-import { getIntDictOptions, getStrDictOptions, DICT_TYPE } from '@/utils/dict'
+import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { SoftwareManageApi, SoftwareManageVO } from '@/api/infra/gtnes/softwareManage'
 
 /** 软件管理 表单 */

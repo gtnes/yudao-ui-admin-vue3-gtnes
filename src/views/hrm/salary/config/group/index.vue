@@ -1,0 +1,133 @@
+<!-- 薪资组列表页 -->
+<script lang="ts" setup>
+import type { HrmSalaryGroupRespVO } from '@/api/hrm/salary/config/group'
+import { deleteSalaryGroup, getSalaryGroupPage } from '@/api/hrm/salary/config/group'
+import { formatSalaryGroupScope } from '@/views/hrm/utils'
+
+import SalaryGroupForm from './modules/salary-group-form.vue'
+
+defineOptions({ name: 'HrmSalaryGroup' })
+
+const message = useMessage() // 消息弹窗
+
+const loading = ref(true) // 列表加载中
+const total = ref(0) // 列表总数
+const list = ref<HrmSalaryGroupRespVO[]>([]) // 薪资组列表
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 10
+}) // 查询参数
+const formRef = ref<InstanceType<typeof SalaryGroupForm>>() // 薪资组表单
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getSalaryGroupPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 新增或编辑薪资组 */
+function handleForm(id?: number) {
+  formRef.value?.open(id)
+}
+
+/** 删除薪资组 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteSalaryGroup(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 初始化 */
+onMounted(handleRefresh)
+</script>
+
+<template>
+  <DocAlert
+    title="【薪资】计薪设置、薪资档案、月度工资、工资条"
+    url="https://doc.iocoder.cn/hrm/salary/config/"
+  />
+
+  <!-- 操作栏 -->
+  <ContentWrap>
+    <ElButton v-hasPermi="['hrm:salary:group:create']" plain type="primary" @click="handleForm()">
+      <Icon class="mr-5px" icon="ep:plus" />新增
+    </ElButton>
+  </ContentWrap>
+
+  <!-- 薪资组列表 -->
+  <ContentWrap>
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn
+        label="薪资组名称"
+        align="center"
+        prop="name"
+        min-width="150"
+        show-overflow-tooltip
+      />
+      <ElTableColumn label="计薪标准" align="center" prop="salaryStandard" width="110">
+        <template #default="scope">{{ scope.row.salaryStandard ?? 0 }} 天/月</template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="计税规则"
+        align="center"
+        prop="taxRuleName"
+        min-width="150"
+        show-overflow-tooltip
+      />
+      <ElTableColumn
+        label="调薪规则"
+        align="center"
+        prop="changeRule"
+        min-width="220"
+        show-overflow-tooltip
+      />
+      <ElTableColumn align="center" label="适用范围" min-width="180">
+        <template #default="scope">
+          {{ formatSalaryGroupScope(scope.row) }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" align="center" width="160" fixed="right">
+        <template #default="scope">
+          <ElButton
+            v-hasPermi="['hrm:salary:group:update']"
+            link
+            type="primary"
+            @click="handleForm(scope.row.id!)"
+          >
+            <Icon icon="ep:edit" />编辑
+          </ElButton>
+          <ElButton
+            v-hasPermi="['hrm:salary:group:delete']"
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id!)"
+          >
+            <Icon icon="ep:delete" />删除
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
+  </ContentWrap>
+
+  <!-- 薪资组表单 -->
+  <SalaryGroupForm ref="formRef" @success="handleRefresh" />
+</template>

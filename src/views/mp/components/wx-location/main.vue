@@ -1,73 +1,58 @@
-<!--
-  【微信消息 - 定位】TODO @Dhb52 目前未启用
--->
-<template>
-  <div>
-    <el-link
-      type="primary"
-      target="_blank"
-      :href="
-        'https://map.qq.com/?type=marker&isopeninfowin=1&markertype=1&pointx=' +
-        locationY +
-        '&pointy=' +
-        locationX +
-        '&name=' +
-        label +
-        '&ref=yudao'
-      "
-    >
-      <el-col>
-        <el-row>
-          <img
-            :src="
-              'https://apis.map.qq.com/ws/staticmap/v2/?zoom=10&markers=color:blue|label:A|' +
-              locationX +
-              ',' +
-              locationY +
-              '&key=' +
-              qqMapKey +
-              '&size=250*180'
-            "
-          />
-        </el-row>
-        <el-row>
-          <Icon icon="ep:location" />
-          {{ label }}
-        </el-row>
-      </el-col>
-    </el-link>
-  </div>
-</template>
-
+<!-- 微信消息 - 定位 -->
 <script lang="ts" setup>
+import { gcj02ToBd09, MapView, toMapCoordinate } from '@/components/map'
+
 defineOptions({ name: 'WxLocation' })
 
-const props = defineProps({
-  locationX: {
-    required: true,
-    type: Number
-  },
-  locationY: {
-    required: true,
-    type: Number
-  },
-  label: {
-    // 地名
-    required: true,
-    type: String
-  },
-  qqMapKey: {
-    // QQ 地图的密钥 https://lbs.qq.com/service/staticV2/staticGuide/staticDoc
-    required: false,
-    type: String,
-    default: 'TVDBZ-TDILD-4ON4B-PFDZA-RNLKH-VVF6E' // 需要自定义
+const props = defineProps<{
+  locationX: number // 纬度（微信 GCJ02）
+  locationY: number // 经度（微信 GCJ02）
+  label: string // 地名
+}>()
+
+const point = computed(() => {
+  const coordinate = toMapCoordinate(props.locationY, props.locationX)
+  return coordinate ? gcj02ToBd09(coordinate.longitude, coordinate.latitude) : undefined
+}) // 微信定位为 GCJ02，百度地图展示和外链使用 BD09
+
+const mapUrl = computed(() => {
+  if (!point.value) {
+    return undefined
   }
-})
+  const params = new URLSearchParams({
+    location: `${point.value.latitude},${point.value.longitude}`,
+    title: props.label || '位置',
+    content: props.label || '',
+    output: 'html',
+    coord_type: 'bd09ll',
+    src: 'webapp.yudao.admin'
+  })
+  return `https://api.map.baidu.com/marker?${params.toString()}`
+}) // 百度地图标注页外链
 
 defineExpose({
   locationX: props.locationX,
   locationY: props.locationY,
-  label: props.label,
-  qqMapKey: props.qqMapKey
+  label: props.label
 })
 </script>
+
+<template>
+  <div>
+    <ElLink type="primary" target="_blank" rel="noopener noreferrer" :href="mapUrl">
+      <ElCol>
+        <ElRow v-if="point">
+          <MapView
+            :longitude="point.longitude"
+            :latitude="point.latitude"
+            class="pointer-events-none h-180px w-250px"
+          />
+        </ElRow>
+        <ElRow>
+          <Icon icon="ep:location" />
+          {{ label }}
+        </ElRow>
+      </ElCol>
+    </ElLink>
+  </div>
+</template>

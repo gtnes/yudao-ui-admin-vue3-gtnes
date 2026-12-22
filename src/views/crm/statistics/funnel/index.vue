@@ -1,16 +1,88 @@
-<!-- 数据统计 - 客户画像 -->
+<!-- 销售漏斗分析页 -->
+<script lang="ts" setup>
+import type { FormInstance } from 'element-plus'
+
+import type { CrmBusinessStatusRespVO } from '@/api/crm/business/status'
+import type { CrmStatisticsFunnelReqVO } from '@/api/crm/statistics/funnel'
+
+import { getSimpleBusinessStatusTypeList } from '@/api/crm/business/status'
+import { useUserStore } from '@/store/modules/user'
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { formatDateTime, beginOfDay, defaultShortcuts, endOfDay } from '@/utils/date'
+
+import { DeptUserSelect } from '../components'
+import BusinessInversionRateSummary from './modules/business-inversion-rate-summary.vue'
+import BusinessSummary from './modules/business-summary.vue'
+import FunnelBusiness from './modules/funnel-business.vue'
+
+defineOptions({ name: 'CrmStatisticsFunnel' })
+
+const queryParams = reactive<CrmStatisticsFunnelReqVO>({
+  interval: 2, // WEEK, 周
+  deptId: useUserStore().getUser.deptId,
+  userId: undefined,
+  statusTypeId: undefined,
+  times: [
+    // 默认显示最近一周的数据
+    formatDateTime(beginOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24 * 7))),
+    formatDateTime(endOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24)))
+  ]
+})
+const queryFormRef = ref<FormInstance>()
+const statusTypeList = ref<CrmBusinessStatusRespVO[]>([]) // 商机状态组列表
+
+const activeTab = ref('funnelRef')
+const funnelRef = ref<InstanceType<typeof FunnelBusiness>>()
+const businessSummaryRef = ref<InstanceType<typeof BusinessSummary>>()
+const businessInversionRateSummaryRef = ref<InstanceType<typeof BusinessInversionRateSummary>>()
+
+/** 搜索：刷新当前页签的统计 */
+function handleQuery() {
+  switch (activeTab.value) {
+    case 'funnelRef': // 销售漏斗分析
+      funnelRef.value?.loadData?.()
+      break
+    case 'businessSummaryRef': // 新增商机分析
+      businessSummaryRef.value?.loadData?.()
+      break
+    case 'businessInversionRateSummaryRef': // 商机转化率分析
+      businessInversionRateSummaryRef.value?.loadData?.()
+      break
+  }
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  queryParams.statusTypeId = statusTypeList.value[0]?.id
+  handleQuery()
+}
+
+watch(activeTab, () => {
+  handleQuery()
+})
+
+/** 初始化 */
+onMounted(async () => {
+  statusTypeList.value = await getSimpleBusinessStatusTypeList()
+  queryParams.statusTypeId = statusTypeList.value[0]?.id
+  handleQuery()
+})
+</script>
+
 <template>
   <ContentWrap>
     <!-- 搜索工作栏 -->
-    <el-form
+    <ElForm
       ref="queryFormRef"
       :inline="true"
       :model="queryParams"
       class="-mb-15px"
       label-width="68px"
     >
-      <el-form-item label="时间范围" prop="orderDate">
-        <el-date-picker
+      <ElFormItem label="时间范围" prop="orderDate">
+        <ElDatePicker
           v-model="queryParams.times"
           :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
           :shortcuts="defaultShortcuts"
@@ -21,151 +93,71 @@
           value-format="YYYY-MM-DD HH:mm:ss"
           @change="handleQuery"
         />
-      </el-form-item>
-      <el-form-item label="时间间隔" prop="interval">
-        <el-select
+      </ElFormItem>
+      <ElFormItem label="时间间隔" prop="interval">
+        <ElSelect
           v-model="queryParams.interval"
           class="!w-240px"
           placeholder="间隔类型"
           @change="handleQuery"
         >
-          <el-option
+          <ElOption
             v-for="dict in getIntDictOptions(DICT_TYPE.DATE_INTERVAL)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="归属部门" prop="deptId">
-        <el-tree-select
-          v-model="queryParams.deptId"
-          :data="deptList"
-          :props="defaultProps"
-          check-strictly
-          class="!w-240px"
-          node-key="id"
-          placeholder="请选择归属部门"
-          @change="(queryParams.userId = undefined), handleQuery()"
-        />
-      </el-form-item>
-      <el-form-item label="员工" prop="userId">
-        <el-select
-          v-model="queryParams.userId"
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="商机组" prop="statusTypeId">
+        <ElSelect
+          v-model="queryParams.statusTypeId"
           class="!w-240px"
           clearable
-          placeholder="员工"
+          placeholder="请选择商机组"
           @change="handleQuery"
         >
-          <el-option
-            v-for="(user, index) in userListByDeptId"
-            :key="index"
-            :label="user.nickname"
-            :value="user.id"
+          <ElOption
+            v-for="item in statusTypeList"
+            :key="item.id"
+            :label="item.name"
+            :value="item.id!"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
+        </ElSelect>
+      </ElFormItem>
+      <DeptUserSelect
+        v-model:dept-id="queryParams.deptId"
+        v-model:user-id="queryParams.userId"
+        @change="handleQuery"
+      />
+      <ElFormItem>
+        <ElButton @click="handleQuery">
           <Icon class="mr-5px" icon="ep:search" />
           查询
-        </el-button>
-        <el-button @click="resetQuery">
+        </ElButton>
+        <ElButton @click="handleReset">
           <Icon class="mr-5px" icon="ep:refresh" />
           重置
-        </el-button>
-      </el-form-item>
-    </el-form>
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
   </ContentWrap>
 
-  <!-- 客户统计 -->
-  <el-col>
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="销售漏斗分析" lazy name="funnelRef">
+  <!-- 销售漏斗统计 -->
+  <ElCol>
+    <ElTabs v-model="activeTab">
+      <ElTabPane label="销售漏斗分析" lazy name="funnelRef">
         <FunnelBusiness ref="funnelRef" :query-params="queryParams" />
-      </el-tab-pane>
-      <el-tab-pane label="新增商机分析" lazy name="businessSummaryRef">
+      </ElTabPane>
+      <ElTabPane label="新增商机分析" lazy name="businessSummaryRef">
         <BusinessSummary ref="businessSummaryRef" :query-params="queryParams" />
-      </el-tab-pane>
-      <el-tab-pane label="商机转化率分析" lazy name="businessInversionRateSummaryRef">
+      </ElTabPane>
+      <ElTabPane label="商机转化率分析" lazy name="businessInversionRateSummaryRef">
         <BusinessInversionRateSummary
           ref="businessInversionRateSummaryRef"
           :query-params="queryParams"
         />
-      </el-tab-pane>
-    </el-tabs>
-  </el-col>
+      </ElTabPane>
+    </ElTabs>
+  </ElCol>
 </template>
-
-<script lang="ts" setup>
-import * as DeptApi from '@/api/system/dept'
-import * as UserApi from '@/api/system/user'
-import { useUserStore } from '@/store/modules/user'
-import { beginOfDay, defaultShortcuts, endOfDay, formatDate } from '@/utils/formatTime'
-import { defaultProps, handleTree } from '@/utils/tree'
-import FunnelBusiness from './components/FunnelBusiness.vue'
-import BusinessSummary from './components/BusinessSummary.vue'
-import BusinessInversionRateSummary from './components/BusinessInversionRateSummary.vue'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-
-defineOptions({ name: 'CrmStatisticsFunnel' })
-
-const queryParams = reactive({
-  interval: 2, // WEEK, 周
-  deptId: useUserStore().getUser.deptId,
-  userId: undefined,
-  times: [
-    // 默认显示最近一周的数据
-    formatDate(beginOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24 * 7))),
-    formatDate(endOfDay(new Date(new Date().getTime() - 3600 * 1000 * 24)))
-  ]
-})
-
-const queryFormRef = ref() // 搜索的表单
-const deptList = ref<Tree[]>([]) // 部门树形结构
-const userList = ref<UserApi.UserVO[]>([]) // 全量用户清单
-
-/** 根据选择的部门筛选员工清单 */
-const userListByDeptId = computed(() =>
-  queryParams.deptId
-    ? userList.value.filter((u: UserApi.UserVO) => u.deptId === queryParams.deptId)
-    : []
-)
-
-const activeTab = ref('funnelRef') // 活跃标签
-const funnelRef = ref() // 销售漏斗
-const businessSummaryRef = ref() // 新增商机分析
-const businessInversionRateSummaryRef = ref() // 商机转化率分析
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  switch (activeTab.value) {
-    case 'funnelRef':
-      funnelRef.value?.loadData?.()
-      break
-    case 'businessSummaryRef':
-      businessSummaryRef.value?.loadData?.()
-      break
-    case 'businessInversionRateSummaryRef':
-      businessInversionRateSummaryRef.value?.loadData?.()
-      break
-  }
-}
-
-/** 当 activeTab 改变时，刷新当前活动的 tab */
-watch(activeTab, () => {
-  handleQuery()
-})
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
-}
-
-/** 初始化 */
-onMounted(async () => {
-  deptList.value = handleTree(await DeptApi.getSimpleDeptList())
-  userList.value = handleTree(await UserApi.getSimpleUserList())
-})
-</script>

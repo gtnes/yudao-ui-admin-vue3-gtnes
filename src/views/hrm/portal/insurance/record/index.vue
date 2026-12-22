@@ -1,0 +1,164 @@
+<!-- 我的社保记录列表页 -->
+<script lang="ts" setup>
+import type { HrmPortalInsuranceRecordRespVO } from '@/api/hrm/portal/insurance/record'
+import { DICT_TYPE } from '@/utils/constants'
+import { formatDate } from '@/utils/date'
+import { getInsuranceRecordList } from '@/api/hrm/portal/insurance/record'
+import { checkHrmPortalAccess, formatHrmMoney } from '@/views/hrm/utils'
+
+import InsuranceRecordDetail from './modules/insurance-record-detail.vue'
+
+defineOptions({ name: 'HrmPortalInsurance' })
+
+const router = useRouter() // 路由
+const accessible = ref(false) // 是否可访问
+const loading = ref(false) // 加载中
+const year = ref(formatDate(new Date(), 'YYYY')) // 年份
+const firstYear = ref<number>() // 首个参保年份
+const allRecords = ref<HrmPortalInsuranceRecordRespVO[]>([]) // 全部参保记录
+const records = ref<HrmPortalInsuranceRecordRespVO[]>([]) // 参保记录列表
+const detailRef = ref<InstanceType<typeof InsuranceRecordDetail>>() // 详情组件 Ref
+
+/** 加载参保记录 */
+function loadRecords() {
+  records.value = allRecords.value.filter((record) => record.year === Number(year.value))
+}
+
+/** 年份是否不可选择 */
+function isYearDisabled(date: Date) {
+  return firstYear.value !== undefined && date.getFullYear() < firstYear.value
+}
+
+/** 初始化社保记录 */
+async function init() {
+  loading.value = true
+  try {
+    allRecords.value = (await getInsuranceRecordList()) || []
+    const years = allRecords.value.map((record) => record.year)
+    if (years.length) {
+      firstYear.value = Math.min(...years)
+      year.value = String(Math.max(...years))
+    }
+    loadRecords()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 计算个人缴纳合计 */
+function personalTotal(record?: HrmPortalInsuranceRecordRespVO) {
+  return (record?.personalInsuranceAmount || 0) + (record?.personalProvidentFundAmount || 0)
+}
+
+/** 计算公司缴纳合计 */
+function corporateTotal(record?: HrmPortalInsuranceRecordRespVO) {
+  return (record?.corporateInsuranceAmount || 0) + (record?.corporateProvidentFundAmount || 0)
+}
+
+/** 计算参保记录合计 */
+function recordTotal(record?: HrmPortalInsuranceRecordRespVO) {
+  return personalTotal(record) + corporateTotal(record)
+}
+
+/** 查看参保记录详情 */
+function handleDetail(record: HrmPortalInsuranceRecordRespVO) {
+  detailRef.value?.open(record)
+}
+
+/** 页面激活时刷新参保记录 */
+onActivated(async () => {
+  accessible.value = await checkHrmPortalAccess(router)
+  if (!accessible.value) {
+    return
+  }
+  await init()
+})
+</script>
+
+<template>
+  <DocAlert title="【社保】社保管理" url="https://doc.iocoder.cn/hrm/insurance/" />
+
+  <div v-if="accessible" v-loading="loading">
+    <ContentWrap>
+      <div
+        class="flex items-center justify-between text-18px text-[var(--el-text-color-primary)] font-600"
+      >
+        <span>社保管理</span>
+        <ElDatePicker
+          v-model="year"
+          type="year"
+          value-format="YYYY"
+          :clearable="false"
+          :disabled-date="isYearDisabled"
+          class="!w-120px"
+          @change="loadRecords"
+        />
+      </div>
+    </ContentWrap>
+
+    <ContentWrap v-if="records.length">
+      <ElTable :data="records" border>
+        <ElTableColumn label="所属月份" width="110" fixed>
+          <template #default="scope">
+            {{ scope.row.year }}-{{ String(scope.row.month).padStart(2, '0') }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="参保方案" min-width="210">
+          <template #default="scope">
+            <div>{{ scope.row.schemeName }}</div>
+            <div
+              v-if="scope.row.schemeCity"
+              class="mt-3px text-12px text-[var(--el-text-color-secondary)]"
+            >
+              {{ scope.row.schemeCity }}
+            </div>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="方案类型" width="100" align="center">
+          <template #default="scope">
+            <DictTag
+              v-if="scope.row.schemeType"
+              :type="DICT_TYPE.HRM_INSURANCE_SCHEME_TYPE"
+              :value="scope.row.schemeType"
+            />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="个人社保" min-width="130" align="right">
+          <template #default="scope">
+            ¥ {{ formatHrmMoney(scope.row.personalInsuranceAmount) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="公司社保" min-width="130" align="right">
+          <template #default="scope">
+            ¥ {{ formatHrmMoney(scope.row.corporateInsuranceAmount) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="个人公积金" min-width="130" align="right">
+          <template #default="scope">
+            ¥ {{ formatHrmMoney(scope.row.personalProvidentFundAmount) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="公司公积金" min-width="130" align="right">
+          <template #default="scope">
+            ¥ {{ formatHrmMoney(scope.row.corporateProvidentFundAmount) }}
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="合计" min-width="140" align="right">
+          <template #default="scope">
+            <b class="text-[var(--el-color-primary)]">
+              ¥ {{ formatHrmMoney(recordTotal(scope.row)) }}
+            </b>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="操作" width="100" align="center" fixed="right">
+          <template #default="scope">
+            <ElButton link type="primary" @click="handleDetail(scope.row)">查看详情</ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+    </ContentWrap>
+    <ContentWrap v-else><ElEmpty description="暂无社保数据" /></ContentWrap>
+
+    <InsuranceRecordDetail ref="detailRef" />
+  </div>
+</template>

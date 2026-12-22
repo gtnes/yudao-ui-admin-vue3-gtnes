@@ -28,7 +28,8 @@
 import { SoftwareRecordApi } from '@/api/infra/gtnes/softwarerecord'
 import { ref } from 'vue'
 import { dateFormatter } from '@/utils/formatTime'
-import { getIntDictOptions, DICT_TYPE } from '@/utils/dict'
+import { getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/constants/dict-enum'
 
 const dialogVisible = ref(false)
 const detail = ref<any>({})

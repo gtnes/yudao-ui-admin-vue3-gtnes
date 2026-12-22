@@ -1,129 +1,213 @@
-<template>
-  <doc-alert title="邮件配置" url="https://doc.iocoder.cn/mail" />
+<!-- 邮箱账号列表页 -->
+<script lang="ts" setup>
+import type { FormInstance } from 'element-plus'
 
-  <!-- 搜索工作栏 -->
+import type { MailAccountPageReqVO, MailAccountRespVO } from '@/api/system/mail/account'
+
+import {
+  deleteMailAccount,
+  deleteMailAccountList,
+  getMailAccountPage
+} from '@/api/system/mail/account'
+import { DICT_TYPE } from '@/utils/constants'
+import { dateTimeColumnFormatter } from '@/utils/date'
+
+import MailAccountForm from './modules/form.vue'
+
+defineOptions({ name: 'SystemMailAccount' })
+
+const message = useMessage()
+
+const loading = ref(false)
+const total = ref(0)
+const list = ref<MailAccountRespVO[]>([])
+const queryFormRef = ref<FormInstance>()
+const queryParams = reactive<MailAccountPageReqVO>({
+  pageNo: 1,
+  pageSize: 10,
+  mail: '',
+  username: ''
+})
+const checkedIds = ref<number[]>([])
+const formRef = ref<InstanceType<typeof MailAccountForm>>()
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const data = await getMailAccountPage(queryParams)
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索列表 */
+async function handleQuery() {
+  queryParams.pageNo = 1
+  await handleRefresh()
+}
+
+/** 重置搜索条件 */
+async function handleReset() {
+  queryFormRef.value?.resetFields()
+  await handleQuery()
+}
+
+/** 新增或编辑邮箱账号 */
+function handleForm(id?: number) {
+  return formRef.value?.open(id)
+}
+
+/** 删除邮箱账号 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteMailAccount(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 记录勾选的邮箱账号编号 */
+function handleRowCheckboxChange(rows: MailAccountRespVO[]) {
+  checkedIds.value = rows.map((row) => row.id)
+}
+
+/** 批量删除邮箱账号 */
+async function handleDeleteBatch() {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起批量删除
+  await deleteMailAccountList(checkedIds.value)
+  checkedIds.value = []
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 初始化 */
+onMounted(handleQuery)
+</script>
+
+<template>
+  <DocAlert title="邮件配置" url="https://doc.iocoder.cn/mail" />
+
+  <!-- 搜索 -->
   <ContentWrap>
-    <Search :schema="allSchemas.searchSchema" @search="setSearchParams" @reset="setSearchParams">
-      <!-- 新增等操作按钮 -->
-      <template #actionMore>
-        <el-button
+    <ElForm
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="68px"
+    >
+      <ElFormItem label="邮箱" prop="mail">
+        <ElInput
+          v-model="queryParams.mail"
+          placeholder="请输入邮箱"
+          clearable
+          class="!w-240px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="用户名" prop="username">
+        <ElInput
+          v-model="queryParams.username"
+          placeholder="请输入用户名"
+          clearable
+          class="!w-240px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" class="mr-5px" /> 重置</ElButton>
+        <ElButton
           type="primary"
           plain
-          @click="openForm('create')"
+          @click="handleForm()"
           v-hasPermi="['system:mail-account:create']"
         >
           <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
-        <el-button
+        </ElButton>
+        <ElButton
           type="danger"
           plain
+          :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          :disabled="!isSelected"
           v-hasPermi="['system:mail-account:delete']"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
-        </el-button>
-      </template>
-    </Search>
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
   </ContentWrap>
 
   <!-- 列表 -->
   <ContentWrap>
-    <Table
-      :columns="allSchemas.tableColumns"
-      :data="tableObject.tableList"
-      :loading="tableObject.loading"
-      :pagination="{
-        total: tableObject.total
-      }"
-      v-model:pageSize="tableObject.pageSize"
-      v-model:currentPage="tableObject.currentPage"
-      :selection="true"
-    >
-      <template #action="{ row }">
-        <el-button
-          link
-          type="primary"
-          @click="openForm('update', row.id)"
-          v-hasPermi="['system:mail-account:update']"
-        >
-          编辑
-        </el-button>
-        <el-button
-          link
-          type="primary"
-          @click="openDetail(row.id)"
-          v-hasPermi="['system:mail-account:query']"
-        >
-          详情
-        </el-button>
-        <el-button
-          link
-          type="danger"
-          v-hasPermi="['system:mail-account:delete']"
-          @click="handleDelete(row.id)"
-        >
-          删除
-        </el-button>
-      </template>
-    </Table>
+    <ElTable v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
+      <ElTableColumn type="selection" width="55" />
+      <ElTableColumn label="编号" align="center" prop="id" />
+      <ElTableColumn label="邮箱" align="center" prop="mail" />
+      <ElTableColumn label="用户名" align="center" prop="username" />
+      <ElTableColumn label="SMTP 服务器域名" align="center" prop="host" />
+      <ElTableColumn label="SMTP 服务器端口" align="center" prop="port" />
+      <ElTableColumn label="是否开启 SSL" align="center" prop="sslEnable">
+        <template #default="scope">
+          <DictTag :type="DICT_TYPE.INFRA_BOOLEAN_STRING" :value="scope.row.sslEnable" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="是否开启 STARTTLS" align="center" prop="starttlsEnable">
+        <template #default="scope">
+          <DictTag :type="DICT_TYPE.INFRA_BOOLEAN_STRING" :value="scope.row.starttlsEnable" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn
+        label="创建时间"
+        align="center"
+        prop="createTime"
+        width="180"
+        :formatter="dateTimeColumnFormatter"
+      />
+      <ElTableColumn label="操作" align="center">
+        <template #default="scope">
+          <ElButton
+            link
+            type="primary"
+            @click="handleForm(scope.row.id)"
+            v-hasPermi="['system:mail-account:update']"
+          >
+            编辑
+          </ElButton>
+          <ElButton
+            link
+            type="danger"
+            @click="handleDelete(scope.row.id)"
+            v-hasPermi="['system:mail-account:delete']"
+          >
+            删除
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+    <!-- 分页 -->
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="handleRefresh"
+    />
   </ContentWrap>
 
-  <!-- 表单弹窗：添加/修改 -->
-  <MailAccountForm ref="formRef" @success="getList" />
-  <!-- 详情弹窗 -->
-  <MailAccountDetail ref="detailRef" />
+  <!-- 表单弹窗 -->
+  <MailAccountForm ref="formRef" @success="handleRefresh" />
 </template>
-<script lang="ts" setup>
-import { allSchemas } from './account.data'
-import * as MailAccountApi from '@/api/system/mail/account'
-import MailAccountForm from './MailAccountForm.vue'
-import MailAccountDetail from './MailAccountDetail.vue'
-
-defineOptions({ name: 'SystemMailAccount' })
-
-// tableObject：表格的属性对象，可获得分页大小、条数等属性
-// tableMethods：表格的操作对象，可进行获得分页、删除记录等操作
-// 详细可见：https://doc.iocoder.cn/vue3/crud-schema/
-const { tableObject, tableMethods } = useTable({
-  getListApi: MailAccountApi.getMailAccountPage, // 分页接口
-  delListApi: MailAccountApi.deleteMailAccount // 删除接口
-})
-// 获得表格的各种操作
-const { getList, setSearchParams } = tableMethods
-
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
-}
-
-/** 详情操作 */
-const detailRef = ref()
-const openDetail = (id: number) => {
-  detailRef.value.open(id)
-}
-
-/** 删除按钮操作 */
-const handleDelete = (id: number) => {
-  tableMethods.delList(id, false)
-}
-
-/** 是否有选中行 */
-const isSelected = computed(() => {
-  return tableObject.selections && tableObject.selections.length > 0
-})
-
-/** 批量删除按钮操作 */
-const handleDeleteBatch = async () => {
-  const ids = tableObject.selections.map(item => item.id)
-  if (ids.length === 0) return
-  await MailAccountApi.deleteMailAccountList(ids)
-  tableMethods.getList()
-}
-
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
-</script>

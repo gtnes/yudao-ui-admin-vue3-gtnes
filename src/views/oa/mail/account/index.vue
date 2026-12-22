@@ -1,0 +1,216 @@
+<!-- 我的邮箱账号列表页 -->
+<script setup lang="ts">
+import type { OaMailAccountRespVO } from '@/api/oa/mail/account'
+import type { OaMailProviderRespVO } from '@/api/oa/mail/provider'
+import type { FormInstance } from 'element-plus'
+import { getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE, CommonStatusEnum } from '@/utils/constants'
+import {
+  deleteMailAccount,
+  getMailAccountList,
+  testMailAccountConnection,
+  updateMailAccountDefault
+} from '@/api/oa/mail/account'
+import { getSimpleMailProviderList } from '@/api/oa/mail/provider'
+
+import MailAccountForm from './modules/mail-account-form.vue'
+
+defineOptions({ name: 'OaMailAccount' })
+
+const message = useMessage() // 消息弹窗
+
+const loading = ref(false) // 列表加载状态
+const list = ref<OaMailAccountRespVO[]>([]) // 本人账号列表
+const providers = ref<OaMailProviderRespVO[]>([]) // 服务配置列表
+const testingId = ref<number>() // 当前测试账号编号
+
+const queryParams = reactive({
+  mail: '',
+  status: undefined as number | undefined
+}) // 查询参数
+const queryFormRef = ref<FormInstance>() // 搜索的表单
+
+/** 刷新列表 */
+async function handleRefresh() {
+  loading.value = true
+  try {
+    const [accounts, mailProviders] = await Promise.all([
+      getMailAccountList(),
+      getSimpleMailProviderList()
+    ])
+    providers.value = mailProviders
+    // 接口仅返回本人完整账号列表，搜索不改变账号归属范围
+    list.value = accounts.filter(
+      (item: OaMailAccountRespVO) =>
+        item.mail.toLowerCase().includes(queryParams.mail.trim().toLowerCase()) &&
+        (!Number.isInteger(queryParams.status) || item.status === queryParams.status)
+    )
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 搜索按钮操作 */
+function handleQuery() {
+  handleRefresh()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  handleQuery()
+}
+
+const formRef = ref<InstanceType<typeof MailAccountForm>>() // 表单 Ref
+/** 新增或编辑邮箱账号 */
+function handleForm(id?: number) {
+  formRef.value?.open(id)
+}
+
+/** 测试连接，不发测试邮件 */
+async function handleTest(id: number) {
+  testingId.value = id
+  try {
+    const result = await testMailAccountConnection(id)
+    const text =
+      'IMAP：' +
+      (result.imap ? '连接成功' : '连接失败') +
+      '；SMTP：' +
+      (result.smtp ? '连接成功' : '连接失败')
+    await message.alert(text)
+  } finally {
+    testingId.value = undefined
+  }
+}
+
+/** 设置默认账号 */
+async function handleDefault(id: number) {
+  await updateMailAccountDefault(id)
+  message.success('设置成功')
+  await handleRefresh()
+}
+
+/** 删除邮箱账号 */
+async function handleDelete(id: number) {
+  try {
+    await message.delConfirm()
+  } catch {
+    return
+  }
+  // 发起删除
+  await deleteMailAccount(id)
+  message.success('删除成功')
+  // 刷新列表
+  await handleRefresh()
+}
+
+/** 初始化 */
+onMounted(handleRefresh)
+</script>
+
+<template>
+  <DocAlert title="【办公】企业邮箱" url="https://doc.iocoder.cn/oa/mail/" />
+  <!-- 搜索 -->
+  <ContentWrap>
+    <ElForm
+      ref="queryFormRef"
+      :model="queryParams"
+      :inline="true"
+      label-width="68px"
+      class="-mb-15px"
+    >
+      <ElFormItem label="邮箱地址" prop="mail">
+        <ElInput
+          v-model="queryParams.mail"
+          placeholder="请输入邮箱地址"
+          clearable
+          class="!w-240px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="状态" prop="status">
+        <ElSelect v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
+          <ElOption
+            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" /> 重置</ElButton>
+        <ElButton
+          v-hasPermi="['oa:mail-account:create']"
+          type="primary"
+          plain
+          @click="handleForm()"
+        >
+          <Icon icon="ep:plus" /> 新增
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+  <!-- 我的账号 -->
+  <ContentWrap>
+    <ElTable v-loading="loading" :data="list">
+      <ElTableColumn label="邮箱" prop="mail" min-width="220" />
+      <ElTableColumn label="邮箱服务" min-width="150">
+        <template #default="{ row }">
+          {{ providers.find((item) => item.id === row.providerId)?.name }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="默认" width="100">
+        <template #default="{ row }">
+          <ElTag v-if="row.defaultStatus" type="success">默认</ElTag>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="状态" width="100">
+        <template #default="{ row }">
+          <DictTag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" width="300">
+        <template #default="{ row }">
+          <ElButton
+            v-hasPermi="['oa:mail-account:update']"
+            type="primary"
+            link
+            @click="handleForm(row.id)"
+          >
+            修改
+          </ElButton>
+          <ElButton
+            :disabled="row.status !== CommonStatusEnum.ENABLE || testingId !== undefined"
+            :loading="testingId === row.id"
+            type="primary"
+            link
+            @click="handleTest(row.id)"
+          >
+            测试连接
+          </ElButton>
+          <ElButton
+            v-if="!row.defaultStatus && row.status === CommonStatusEnum.ENABLE"
+            v-hasPermi="['oa:mail-account:update']"
+            type="primary"
+            link
+            @click="handleDefault(row.id)"
+          >
+            设为默认
+          </ElButton>
+          <ElButton
+            v-hasPermi="['oa:mail-account:delete']"
+            type="danger"
+            link
+            @click="handleDelete(row.id)"
+          >
+            删除
+          </ElButton>
+        </template>
+      </ElTableColumn>
+    </ElTable>
+  </ContentWrap>
+  <!-- 绑定 / 修改弹窗 -->
+  <MailAccountForm ref="formRef" @success="handleRefresh" />
+</template>

@@ -1,0 +1,307 @@
+<!-- 财务参数设置页 -->
+<script lang="ts" setup>
+import type { FormInstance, FormRules } from 'element-plus'
+
+import type { FmsAccountSetRespVO } from '@/api/fms/config/account-set'
+import type { FmsCurrencyRespVO } from '@/api/fms/config/currency'
+import type { FmsFinanceParameterRespVO } from '@/api/fms/config/finance-parameter'
+
+import { getAccountSet } from '@/api/fms/config/account-set'
+import { getSimpleCurrencyList } from '@/api/fms/config/currency'
+import { getFinanceParameter, updateFinanceParameter } from '@/api/fms/config/finance-parameter'
+import { useFmsStore } from '@/views/fms/store/fms'
+import {
+  FMS_ACCOUNTING_STANDARD_OPTIONS,
+  FMS_DEFAULT_SUBJECT_CODE_RULE,
+  FMS_DEFAULT_SUBJECT_LEVEL,
+  FMS_LEDGER_BALANCE_MODE,
+  FMS_SUBJECT_CODE_LENGTH_MAX,
+  FMS_SUBJECT_CODE_LENGTH_MIN,
+  FMS_SUBJECT_LEVEL_MAX
+} from '@/utils/constants'
+
+defineOptions({ name: 'FmsFinanceParameter' })
+
+interface FinanceParameterFormData {
+  standard: number // 会计制度
+  level: number // 科目级次
+  subjectCodeRules: number[] // 科目编码规则
+  ledgerBalanceMode: number // 账簿余额方向模式
+  voucherReviewRequired: boolean // 结账前是否要求凭证审核
+}
+
+const message = useMessage()
+const fmsStore = useFmsStore()
+
+const accountSetId = computed(() => fmsStore.getAccountSetId)
+const loading = ref(false)
+const submitLoading = ref(false)
+const accountSet = ref<FmsAccountSetRespVO>()
+const currency = ref<FmsCurrencyRespVO>() // 本位币信息
+const financeParameter = ref<FmsFinanceParameterRespVO>()
+const originalLevel = ref(FMS_DEFAULT_SUBJECT_LEVEL) // 原科目级次
+const originalRules = ref(parseSubjectCodeRules(FMS_DEFAULT_SUBJECT_CODE_RULE)) // 原科目编码规则
+const formData = reactive<FinanceParameterFormData>(createEmptyFormData())
+const formRules = reactive<FormRules<FinanceParameterFormData>>({
+  standard: [{ required: true, message: '请选择会计制度', trigger: 'change' }],
+  level: [{ required: true, message: '请选择科目级次', trigger: 'change' }],
+  subjectCodeRules: [{ required: true, message: '请设置各级编码长度', trigger: 'change' }]
+})
+const formRef = ref<FormInstance>()
+const levelOptions = computed(() =>
+  Array.from(
+    { length: FMS_SUBJECT_LEVEL_MAX - originalLevel.value + 1 },
+    (_, index) => originalLevel.value + index
+  )
+)
+
+/** 加载财务参数 */
+async function getParameterData() {
+  const currentAccountSetId = accountSetId.value
+  if (!currentAccountSetId) {
+    accountSet.value = undefined
+    currency.value = undefined
+    financeParameter.value = undefined
+    resetFormData()
+    return
+  }
+
+  loading.value = true
+  try {
+    // 查询账套、财务参数和币别
+    const [accountSetData, financeParameterData, currencyList] = await Promise.all([
+      getAccountSet(currentAccountSetId),
+      getFinanceParameter(currentAccountSetId),
+      getSimpleCurrencyList(currentAccountSetId)
+    ])
+    if (accountSetId.value !== currentAccountSetId) {
+      return
+    }
+
+    // 更新基础参数展示数据
+    accountSet.value = accountSetData
+    currency.value = currencyList.find((item) => item.id === accountSetData.currencyId)
+    financeParameter.value = financeParameterData || undefined
+
+    // 回显财务参数
+    if (!financeParameterData) {
+      resetFormData()
+      return
+    }
+    originalLevel.value = financeParameterData.level
+    originalRules.value = parseSubjectCodeRules(financeParameterData.subjectCodeRule)
+    Object.assign(formData, {
+      standard: accountSetData.standard,
+      level: financeParameterData.level,
+      subjectCodeRules: [...originalRules.value],
+      ledgerBalanceMode: financeParameterData.ledgerBalanceMode,
+      voucherReviewRequired: financeParameterData.voucherReviewRequired
+    })
+  } finally {
+    if (accountSetId.value === currentAccountSetId) {
+      loading.value = false
+    }
+  }
+}
+
+/** 科目级次变更 */
+function handleLevelChange(level: number) {
+  while (formData.subjectCodeRules.length < level) {
+    formData.subjectCodeRules.push(FMS_SUBJECT_CODE_LENGTH_MIN)
+  }
+  formData.subjectCodeRules.splice(level)
+}
+
+/** 获得编码长度最小值 */
+function getRuleMinimum(index: number) {
+  return originalRules.value[index] || FMS_SUBJECT_CODE_LENGTH_MIN
+}
+
+/** 提交表单 */
+async function submitForm() {
+  if (!accountSetId.value) {
+    return
+  }
+  // 校验表单
+  const valid = await formRef.value?.validate(() => undefined)
+  if (!valid) {
+    return
+  }
+
+  submitLoading.value = true
+  try {
+    // 更新财务参数
+    await updateFinanceParameter({
+      accountSetId: accountSetId.value,
+      standard: formData.standard,
+      level: formData.level,
+      subjectCodeRule: formData.subjectCodeRules.join('-'),
+      ledgerBalanceMode: formData.ledgerBalanceMode,
+      voucherReviewRequired: formData.voucherReviewRequired
+    })
+
+    // 刷新财务参数
+    message.success('财务参数保存成功')
+    await getParameterData()
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+/** 解析科目编码规则 */
+function parseSubjectCodeRules(rule: string) {
+  return rule.split('-').map(Number)
+}
+
+/** 重置表单 */
+function resetFormData() {
+  originalLevel.value = FMS_DEFAULT_SUBJECT_LEVEL
+  originalRules.value = parseSubjectCodeRules(FMS_DEFAULT_SUBJECT_CODE_RULE)
+  Object.assign(formData, createEmptyFormData())
+}
+
+/** 创建表单默认值 */
+function createEmptyFormData(): FinanceParameterFormData {
+  return {
+    standard: FMS_ACCOUNTING_STANDARD_OPTIONS[0].value,
+    level: FMS_DEFAULT_SUBJECT_LEVEL,
+    subjectCodeRules: parseSubjectCodeRules(FMS_DEFAULT_SUBJECT_CODE_RULE),
+    ledgerBalanceMode: FMS_LEDGER_BALANCE_MODE.SAME_AS_SUBJECT,
+    voucherReviewRequired: true
+  }
+}
+
+watch(accountSetId, () => getParameterData())
+
+/** 初始化 */
+onMounted(getParameterData)
+</script>
+
+<template>
+  <DocAlert
+    title="【设置】账套管理、财务参数、财务指标"
+    url="https://doc.iocoder.cn/fms/config/account-set/"
+  />
+  <ContentWrap v-loading="loading">
+    <ElForm
+      v-if="accountSet"
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      :disabled="!fmsStore.isAccountSetWritable"
+      label-width="120px"
+      class="max-w-960px p-[4px_8px_12px]"
+    >
+      <section class="mb-28px">
+        <ElDivider content-position="left">基础参数</ElDivider>
+        <ElFormItem label="公司名称">
+          <ElInput :model-value="accountSet.companyName" disabled class="w-320px! max-w-full" />
+        </ElFormItem>
+        <ElFormItem label="本位币">
+          <ElInput
+            :model-value="currency ? `${currency.code} ${currency.name}` : '-'"
+            disabled
+            class="w-320px! max-w-full"
+          />
+        </ElFormItem>
+        <ElFormItem label="启用期间">
+          <ElDatePicker
+            :model-value="accountSet.startTime"
+            type="month"
+            value-format="x"
+            format="YYYY-MM"
+            disabled
+            class="w-320px! max-w-full"
+          />
+        </ElFormItem>
+        <ElFormItem label="会计制度">
+          <ElSelect v-model="formData.standard" class="w-320px! max-w-full">
+            <ElOption
+              v-for="item in FMS_ACCOUNTING_STANDARD_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+      </section>
+
+      <template v-if="financeParameter">
+        <section class="mb-28px">
+          <ElDivider content-position="left">科目参数</ElDivider>
+          <ElFormItem label="科目级次" prop="level">
+            <div class="flex flex-wrap items-center gap-12px">
+              <ElSelect v-model="formData.level" class="w-160px!" @change="handleLevelChange">
+                <ElOption
+                  v-for="level in levelOptions"
+                  :key="level"
+                  :label="`${level} 级`"
+                  :value="level"
+                />
+              </ElSelect>
+              <ElText type="warning">科目级次和编码长度调大后不能再调小，请谨慎操作</ElText>
+            </div>
+          </ElFormItem>
+          <ElFormItem label="编码长度" prop="subjectCodeRules">
+            <div class="flex flex-wrap gap-8px">
+              <div
+                v-for="(_, index) in formData.subjectCodeRules"
+                :key="index"
+                class="flex items-center gap-8px whitespace-nowrap"
+              >
+                <ElInputNumber
+                  v-model="formData.subjectCodeRules[index]"
+                  :min="getRuleMinimum(index)"
+                  :max="FMS_SUBJECT_CODE_LENGTH_MAX"
+                  controls-position="right"
+                  class="w-72px!"
+                />
+                <span v-if="index < formData.subjectCodeRules.length - 1">-</span>
+              </div>
+            </div>
+          </ElFormItem>
+        </section>
+
+        <section class="mb-28px">
+          <ElDivider content-position="left">账簿</ElDivider>
+          <ElFormItem label="账簿余额方向">
+            <ElCheckbox
+              v-model="formData.ledgerBalanceMode"
+              :true-value="FMS_LEDGER_BALANCE_MODE.SAME_AS_SUBJECT"
+              :false-value="FMS_LEDGER_BALANCE_MODE.OPPOSITE_TO_SUBJECT"
+            >
+              与科目方向相同
+            </ElCheckbox>
+          </ElFormItem>
+          <ElFormItem label="结账条件">
+            <ElCheckbox v-model="formData.voucherReviewRequired"> 凭证审核后才允许结账 </ElCheckbox>
+          </ElFormItem>
+        </section>
+
+        <ElFormItem>
+          <ElButton
+            type="primary"
+            :loading="submitLoading"
+            @click="submitForm"
+            v-hasPermi="['fms:config:finance-parameter:update']"
+            v-if="fmsStore.isAccountSetWritable"
+          >
+            保存
+          </ElButton>
+        </ElFormItem>
+      </template>
+      <ElAlert
+        v-else
+        :title="
+          accountSet.initialized
+            ? '当前账套缺少财务参数，请检查初始化数据'
+            : '当前账套尚未初始化，请先完成账套初始化'
+        "
+        type="info"
+        show-icon
+        :closable="false"
+      />
+    </ElForm>
+    <ElEmpty v-else description="请选择账套" />
+  </ContentWrap>
+</template>

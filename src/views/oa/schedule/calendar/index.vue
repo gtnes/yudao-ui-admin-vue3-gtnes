@@ -1,0 +1,324 @@
+<!-- 我的日历页 -->
+<script setup lang="ts">
+import type { OaScheduleRespVO } from '@/api/oa/schedule'
+import type { FormInstance } from 'element-plus'
+
+import dayjs from 'dayjs'
+
+import { DICT_TYPE } from '@/utils/constants'
+import { getIntDictOptions } from '@/utils/dict'
+import { getSchedulePage } from '@/api/oa/schedule'
+import { formatDate } from '@/utils/date'
+import { getAllPageItems } from '@/utils'
+import { getOaPriorityStyle, OA_WEEKDAY_NAMES } from '@/views/oa/utils'
+
+import { OaScheduleForm, OaScheduleDetail } from '../components'
+
+defineOptions({ name: 'OaScheduleCalendar' })
+
+const queryParams = reactive({
+  includeMine: true,
+  includeReceived: true,
+  pageNo: 1,
+  pageSize: 10,
+  title: undefined,
+  type: undefined,
+  priority: undefined
+})
+const queryFormRef = ref<FormInstance>()
+const calendarLoading = ref(false)
+const calendarDate = ref(new Date())
+const calendarView = ref<'month' | 'week' | 'day'>('month')
+const viewLabel = computed(() => ({ month: '月', week: '周', day: '日' })[calendarView.value])
+const calendarRange = computed(() => {
+  const date = dayjs(calendarDate.value)
+  let beginTime = date.startOf('day')
+  let endTime = date.endOf('day')
+  if (calendarView.value === 'month') {
+    // 月历会补齐相邻月份的日期；预留首尾一周，兼容不同语言的周起始日
+    beginTime = date.startOf('month').subtract(7, 'day')
+    endTime = date.endOf('month').add(7, 'day')
+  }
+  if (calendarView.value === 'week') {
+    beginTime = beginTime.subtract((beginTime.day() + 6) % 7, 'day')
+    endTime = endTime.add(6 - ((endTime.day() + 6) % 7), 'day')
+  }
+  return [beginTime.format('YYYY-MM-DD HH:mm:ss'), endTime.format('YYYY-MM-DD HH:mm:ss')]
+}) // 当前视图覆盖的日期范围
+const visibleDates = computed(() =>
+  Array.from({ length: calendarView.value === 'week' ? 7 : 1 }, (_, index) =>
+    dayjs(calendarRange.value[0]).add(index, 'day').format('YYYY-MM-DD')
+  )
+)
+const calendarTitle = computed(() =>
+  calendarView.value === 'month'
+    ? formatDate(calendarDate.value, 'YYYY 年 MM 月')
+    : `${calendarRange.value[0].slice(0, 10)} 至 ${calendarRange.value[1].slice(0, 10)}`
+)
+const calendarList = ref<OaScheduleRespVO[]>([])
+const calendarScheduleMap = computed(() => {
+  const result = new Map<string, OaScheduleRespVO[]>()
+  // 跨天日程分别归入覆盖的每个自然日
+  calendarList.value.forEach((schedule) => {
+    let currentDate = dayjs(schedule.startTime).startOf('day')
+    let endDate = dayjs(schedule.endTime).startOf('day')
+    // TODO DONE @AI：条件分支统一使用花括号，跨天日程限制在当前显示范围内。
+    if (currentDate.isBefore(calendarRange.value[0], 'day')) {
+      currentDate = dayjs(calendarRange.value[0])
+    }
+    if (endDate.isAfter(calendarRange.value[1], 'day')) {
+      endDate = dayjs(calendarRange.value[1]).startOf('day')
+    }
+    while (!currentDate.isAfter(endDate)) {
+      const date = currentDate.format('YYYY-MM-DD')
+      result.set(date, [...(result.get(date) || []), schedule])
+      currentDate = currentDate.add(1, 'day')
+    }
+  })
+  return result
+}) // 按日期分组的日程
+
+watch(
+  () => calendarRange.value.join(','),
+  () => {
+    getCalendarList()
+  }
+)
+
+/** 查询与当前视图时间范围相交的日程 */
+async function getCalendarList() {
+  const params = { ...queryParams, overlapTime: [...calendarRange.value] }
+  calendarLoading.value = true
+  try {
+    calendarList.value = await getAllPageItems<OaScheduleRespVO>((pageNo, pageSize) =>
+      getSchedulePage({ ...params, pageNo, pageSize })
+    )
+  } finally {
+    calendarLoading.value = false
+  }
+}
+
+/** 切换上一个或下一个显示周期 */
+function changePeriod(direction: number) {
+  calendarDate.value = dayjs(calendarDate.value).add(direction, calendarView.value).toDate()
+}
+
+/** 展开指定日期的全部日程 */
+function openDay(date: string) {
+  calendarDate.value = dayjs(date).toDate()
+  calendarView.value = 'day'
+}
+
+/** 搜索按钮操作 */
+function handleQuery() {
+  queryParams.pageNo = 1
+  getCalendarList()
+}
+
+/** 获得指定日期的日程 */
+function getCalendarDaySchedules(date: string) {
+  return calendarScheduleMap.value.get(date) || []
+}
+
+/** 选择日历日期 */
+function handleCalendarDateChange(date: string) {
+  calendarDate.value = dayjs(date).toDate()
+}
+
+/** 重置搜索条件 */
+function handleReset() {
+  queryFormRef.value?.resetFields()
+  queryParams.includeMine = true
+  queryParams.includeReceived = true
+  handleQuery()
+}
+
+const formRef = ref<InstanceType<typeof OaScheduleForm>>()
+/** 新增或编辑日程 */
+function handleForm(id?: number) {
+  formRef.value?.open(id)
+}
+
+const detailRef = ref<InstanceType<typeof OaScheduleDetail>>()
+/** 查看日程详情 */
+function handleDetail(id: number) {
+  detailRef.value?.open(id)
+}
+
+/** 初始化 */
+onMounted(getCalendarList)
+</script>
+
+<template>
+  <DocAlert
+    title="【协作】日程、任务、计划与汇报"
+    url="https://doc.iocoder.cn/oa/collaboration/work/"
+  />
+  <!-- 搜索 -->
+  <ContentWrap>
+    <ElForm
+      ref="queryFormRef"
+      :inline="true"
+      :model="queryParams"
+      class="-mb-15px"
+      label-width="68px"
+    >
+      <ElFormItem label="日程范围">
+        <ElCheckbox v-model="queryParams.includeMine" label="我的日程" @change="handleQuery" />
+        <ElCheckbox v-model="queryParams.includeReceived" label="共享给我" @change="handleQuery" />
+      </ElFormItem>
+      <ElFormItem label="标题" prop="title">
+        <ElInput
+          v-model="queryParams.title"
+          clearable
+          placeholder="请输入日程标题"
+          class="!w-240px"
+          @keyup.enter="handleQuery"
+        />
+      </ElFormItem>
+      <ElFormItem label="日程类型" prop="type">
+        <ElSelect
+          v-model="queryParams.type"
+          placeholder="请选择日程类型"
+          clearable
+          class="!w-240px"
+        >
+          <ElOption
+            v-for="item in getIntDictOptions(DICT_TYPE.OA_SCHEDULE_TYPE)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="优先级" prop="priority">
+        <ElSelect
+          v-model="queryParams.priority"
+          placeholder="请选择优先级"
+          clearable
+          class="!w-240px"
+        >
+          <ElOption
+            v-for="item in getIntDictOptions(DICT_TYPE.OA_PRIORITY)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem>
+        <ElButton @click="handleQuery"><Icon icon="ep:search" /> 搜索</ElButton>
+        <ElButton @click="handleReset"><Icon icon="ep:refresh" /> 重置</ElButton>
+        <ElButton type="primary" plain v-hasPermi="['oa:schedule:create']" @click="handleForm()">
+          <Icon icon="ep:plus" /> 新增
+        </ElButton>
+      </ElFormItem>
+    </ElForm>
+  </ContentWrap>
+
+  <!-- 日程日历 -->
+  <ContentWrap>
+    <div class="mb-16px flex flex-wrap items-center justify-between gap-12px">
+      <div class="flex items-center gap-8px">
+        <ElButton @click="changePeriod(-1)">上一{{ viewLabel }}</ElButton>
+        <ElButton @click="calendarDate = new Date()">今天</ElButton>
+        <ElButton @click="changePeriod(1)">下一{{ viewLabel }}</ElButton>
+        <span>{{ calendarTitle }}</span>
+      </div>
+      <ElRadioGroup v-model="calendarView">
+        <ElRadioButton value="month">月</ElRadioButton>
+        <ElRadioButton value="week">周</ElRadioButton>
+        <ElRadioButton value="day">日</ElRadioButton>
+      </ElRadioGroup>
+    </div>
+    <ElCalendar
+      v-if="calendarView === 'month'"
+      v-model="calendarDate"
+      v-loading="calendarLoading"
+      class="oa-schedule-calendar"
+    >
+      <template #header><span></span></template>
+      <template #date-cell="{ data }">
+        <div class="h-full overflow-hidden" @click.stop="handleCalendarDateChange(data.day)">
+          <div class="mb-4px">{{ data.day.slice(8) }}</div>
+          <button
+            v-for="schedule in getCalendarDaySchedules(data.day).slice(0, 3)"
+            :key="schedule.id"
+            type="button"
+            class="mb-3px block w-full cursor-pointer truncate border-0 rounded-3px px-4px py-2px text-left text-12px"
+            :style="getOaPriorityStyle(schedule.priority)"
+            @click.stop="handleDetail(schedule.id!)"
+          >
+            {{
+              dayjs(schedule.startTime).isSame(data.day, 'day')
+                ? formatDate(schedule.startTime, 'HH:mm')
+                : '持续'
+            }}
+            {{ schedule.title }}
+          </button>
+          <ElButton
+            v-if="getCalendarDaySchedules(data.day).length > 3"
+            link
+            type="primary"
+            @click.stop="openDay(data.day)"
+          >
+            还有 {{ getCalendarDaySchedules(data.day).length - 3 }} 项
+          </ElButton>
+        </div>
+      </template>
+    </ElCalendar>
+    <div v-else v-loading="calendarLoading" class="overflow-x-auto">
+      <div
+        class="grid"
+        :style="{ gridTemplateColumns: `repeat(${visibleDates.length}, minmax(140px, 1fr))` }"
+      >
+        <div
+          v-for="date in visibleDates"
+          :key="date"
+          class="min-h-240px border border-solid border-[var(--el-border-color)] p-12px"
+        >
+          <ElButton link class="mb-12px" @click="openDay(date)">
+            {{ formatDate(date, 'MM-DD') }} {{ OA_WEEKDAY_NAMES[dayjs(date).day()] }}
+          </ElButton>
+          <ElEmpty
+            v-if="!getCalendarDaySchedules(date).length"
+            description="暂无日程"
+            :image-size="40"
+          />
+          <ElButton
+            v-for="schedule in getCalendarDaySchedules(date)"
+            :key="schedule.id"
+            link
+            type="primary"
+            class="!ml-0 mb-8px !block w-full !whitespace-normal rounded-3px !p-4px !text-left"
+            :style="getOaPriorityStyle(schedule.priority)"
+            @click="handleDetail(schedule.id!)"
+          >
+            {{
+              dayjs(schedule.startTime).isSame(date, 'day')
+                ? formatDate(schedule.startTime, 'HH:mm')
+                : '持续'
+            }}
+            {{ schedule.title }}
+          </ElButton>
+        </div>
+      </div>
+    </div>
+  </ContentWrap>
+
+  <!-- 添加或修改日程对话框 -->
+  <OaScheduleForm ref="formRef" @success="getCalendarList" />
+  <!-- 日程详情对话框 -->
+  <OaScheduleDetail ref="detailRef" @edit="handleForm($event)" />
+</template>
+
+<style scoped>
+.oa-schedule-calendar :deep(.el-calendar__header) {
+  display: none;
+}
+
+.oa-schedule-calendar :deep(.el-calendar-day) {
+  height: 110px;
+  padding: 6px;
+}
+</style>
