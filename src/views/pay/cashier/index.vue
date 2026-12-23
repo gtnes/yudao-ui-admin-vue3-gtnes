@@ -282,7 +282,9 @@ function createQueryInterval() {
     if (!id.value) {
       return
     }
-    const data = await getOrder(id.value)
+    // 主动同步渠道支付状态：微信等渠道的异步回调可能延迟或不可达（如本地 127.0.0.1 回调地址），
+    // 传入 sync=true 触发后端 syncOrderQuietly 主动查单，避免已支付但页面一直停留在扫码弹窗
+    const data = await getOrder(id.value, true)
     // 已支付
     if (data.status === PayOrderStatusEnum.SUCCESS.status) {
       clearQueryInterval()
