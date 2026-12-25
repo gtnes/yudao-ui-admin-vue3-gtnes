@@ -11,6 +11,7 @@ import { adjustVipMemberQuota, getVipMemberList } from '@/api/infra/gtnes/vipMem
 import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { formatDateTime } from '@/utils/date'
 import SoftwareUsageRecordModal from './SoftwareUsageRecordModal.vue'
+import VipOrderRecordModal from './VipOrderRecordModal.vue'
 
 defineOptions({ name: 'VipMember' })
 
@@ -30,6 +31,12 @@ const showRecordsByFingerprint = (row: VipMemberRespVO) => {
 const showRecordsByIp = (row: VipMemberRespVO) => {
   if (!row.ip) return
   recordModalRef.value?.open({ ip: row.ip })
+}
+
+/** 订单记录弹窗（查看该设备的开通/支付流水） */
+const orderModalRef = ref<InstanceType<typeof VipOrderRecordModal>>()
+const showOrderRecords = (row: VipMemberRespVO) => {
+  orderModalRef.value?.open({ deviceFingerprint: row.deviceFingerprint })
 }
 
 const loading = ref(true)
@@ -214,7 +221,7 @@ onMounted(handleRefresh)
           </ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn align="center" fixed="right" label="操作" min-width="150">
+      <ElTableColumn align="center" fixed="right" label="操作" min-width="190">
         <template #default="scope">
           <ElButton
             v-hasPermi="['pay:vip-member:update']"
@@ -230,7 +237,15 @@ onMounted(handleRefresh)
             type="warning"
             @click="handleReset(scope.row)"
           >
-            重置次数
+            重置
+          </ElButton>
+          <ElButton
+            v-hasPermi="['pay:vip-order:query']"
+            link
+            type="info"
+            @click="showOrderRecords(scope.row)"
+          >
+            订单
           </ElButton>
         </template>
       </ElTableColumn>
@@ -256,4 +271,7 @@ onMounted(handleRefresh)
 
   <!-- 软件使用记录弹窗 -->
   <SoftwareUsageRecordModal ref="recordModalRef" />
+
+  <!-- 订单记录弹窗 -->
+  <VipOrderRecordModal ref="orderModalRef" />
 </template>
