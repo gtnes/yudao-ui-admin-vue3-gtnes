@@ -215,6 +215,7 @@ onMounted(handleQuery)
   <!-- 列表 -->
   <ContentWrap>
     <ElTable v-loading="loading" :data="list">
+      <ElTableColumn align="center" label="编号" prop="id" />
       <ElTableColumn align="center" label="应用标识" prop="appKey" />
       <ElTableColumn align="center" label="应用名" min-width="90" prop="name" />
       <ElTableColumn align="center" label="开启状态" prop="status">
