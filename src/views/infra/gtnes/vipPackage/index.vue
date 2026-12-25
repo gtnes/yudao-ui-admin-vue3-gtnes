@@ -2,8 +2,8 @@
 <script lang="ts" setup>
 import type { FormInstance, FormRules } from 'element-plus'
 
-import type { VipPackageRespVO, VipPackageSaveReqVO } from '@/api/pay/vipPackage'
-import { deleteVipPackage, getVipPackageList, saveVipPackage } from '@/api/pay/vipPackage'
+import type { VipPackageRespVO, VipPackageSaveReqVO } from '@/api/infra/gtnes/vipPackage'
+import { deleteVipPackage, getVipPackageList, saveVipPackage } from '@/api/infra/gtnes/vipPackage'
 import { formatFenToYuan } from '@/utils'
 
 defineOptions({ name: 'VipPackage' })

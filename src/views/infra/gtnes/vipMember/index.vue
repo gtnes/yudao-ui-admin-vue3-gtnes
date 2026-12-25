@@ -6,8 +6,8 @@ import type {
   VipMemberPageReqVO,
   VipMemberRespVO,
   VipMemberQuotaAdjustReqVO
-} from '@/api/pay/vipMember'
-import { adjustVipMemberQuota, getVipMemberList } from '@/api/pay/vipMember'
+} from '@/api/infra/gtnes/vipMember'
+import { adjustVipMemberQuota, getVipMemberList } from '@/api/infra/gtnes/vipMember'
 import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { formatDateTime } from '@/utils/date'
 import SoftwareUsageRecordModal from './SoftwareUsageRecordModal.vue'
