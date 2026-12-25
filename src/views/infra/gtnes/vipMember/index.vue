@@ -1,13 +1,9 @@
-<!-- 会员管理页：查看各设备会员套餐、次数与到期时间，支持手动补次/重置 -->
+<!-- 会员管理页：查看各设备会员套餐、次数与到期时间；操作列"管理"弹窗修改总次数/已用次数/备注（原补次/重置已合并） -->
 <script lang="ts" setup>
 import type { FormInstance, FormRules } from 'element-plus'
 
-import type {
-  VipMemberPageReqVO,
-  VipMemberRespVO,
-  VipMemberQuotaAdjustReqVO
-} from '@/api/infra/gtnes/vipMember'
-import { adjustVipMemberQuota, getVipMemberList } from '@/api/infra/gtnes/vipMember'
+import type { VipMemberManageReqVO, VipMemberPageReqVO, VipMemberRespVO } from '@/api/infra/gtnes/vipMember'
+import { getVipMemberList, manageVipMember } from '@/api/infra/gtnes/vipMember'
 import { DICT_TYPE } from '@/utils/constants/dict-enum'
 import { formatDateTime } from '@/utils/date'
 import SoftwareUsageRecordModal from './SoftwareUsageRecordModal.vue'
@@ -48,15 +44,6 @@ const queryParams = reactive<VipMemberPageReqVO>({
 })
 const queryFormRef = ref<FormInstance>()
 
-/** 补次弹窗 */
-const adjustVisible = ref(false)
-const adjustLoading = ref(false)
-const adjustFormRef = ref<FormInstance>()
-const adjustForm = ref<VipMemberQuotaAdjustReqVO>({ id: 0, mode: 'add', addCount: 1 })
-const adjustRules = reactive<FormRules<VipMemberQuotaAdjustReqVO>>({
-  addCount: [{ required: true, message: '补次数量不能为空', trigger: 'blur' }]
-})
-
 /** 刷新列表 */
 async function handleRefresh() {
   loading.value = true
@@ -75,37 +62,51 @@ function handleQueryReset() {
   handleRefresh()
 }
 
-/** 打开补次弹窗 */
-function handleAdd(row: VipMemberRespVO) {
-  adjustForm.value = { id: row.id, mode: 'add', addCount: 1 }
-  adjustVisible.value = true
+/** 会员管理弹窗：修改总次数/已用次数/备注（原补次/重置合并至此） */
+const manageVisible = ref(false)
+const manageLoading = ref(false)
+const manageFormRef = ref<FormInstance>()
+const manageBaseInfo = ref<VipMemberRespVO>()
+const manageForm = reactive<VipMemberManageReqVO>({ id: 0, totalQuota: 0, usedQuota: 0, remark: '' })
+const manageRules = reactive<FormRules>({
+  totalQuota: [{ required: true, message: '总次数不能为空', trigger: 'blur' }],
+  usedQuota: [{ required: true, message: '已用次数不能为空', trigger: 'blur' }]
+})
+
+/** 弹窗内实时计算剩余次数（总次数 -1 表示不限） */
+const manageRemaining = computed(() => {
+  if (manageForm.totalQuota === -1) return -1
+  return Math.max(0, (manageForm.totalQuota ?? 0) - (manageForm.usedQuota ?? 0))
+})
+
+/** 打开会员管理弹窗 */
+function handleManage(row: VipMemberRespVO) {
+  manageBaseInfo.value = row
+  manageForm.id = row.id
+  manageForm.totalQuota = row.totalQuota
+  manageForm.usedQuota = row.usedQuota
+  manageForm.remark = row.remark ?? ''
+  manageVisible.value = true
 }
 
-/** 确认补次 */
-async function submitAdd() {
-  const valid = await adjustFormRef.value?.validate(() => undefined)
+/** 保存会员管理修改 */
+async function submitManage() {
+  const valid = await manageFormRef.value?.validate(() => undefined)
   if (!valid) return
-  adjustLoading.value = true
+  manageLoading.value = true
   try {
-    await adjustVipMemberQuota(adjustForm.value)
-    message.success('补次成功')
-    adjustVisible.value = false
+    await manageVipMember({
+      id: manageForm.id,
+      totalQuota: manageForm.totalQuota,
+      usedQuota: manageForm.usedQuota,
+      remark: manageForm.remark
+    })
+    message.success('保存成功')
+    manageVisible.value = false
     await handleRefresh()
   } finally {
-    adjustLoading.value = false
+    manageLoading.value = false
   }
-}
-
-/** 重置已用次数 */
-async function handleReset(row: VipMemberRespVO) {
-  try {
-    await message.delConfirm('确认将该会员的已用次数重置为 0 吗？')
-  } catch {
-    return
-  }
-  await adjustVipMemberQuota({ id: row.id, mode: 'reset' })
-  message.success('重置成功')
-  await handleRefresh()
 }
 
 /** 格式化次数展示 */
@@ -221,23 +222,24 @@ onMounted(handleRefresh)
           </ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn align="center" fixed="right" label="操作" min-width="190">
+      <ElTableColumn
+        align="center"
+        label="备注"
+        prop="remark"
+        min-width="120"
+        show-overflow-tooltip
+      >
+        <template #default="scope">{{ scope.row.remark || '-' }}</template>
+      </ElTableColumn>
+      <ElTableColumn align="center" fixed="right" label="操作" min-width="130">
         <template #default="scope">
           <ElButton
             v-hasPermi="['pay:vip-member:update']"
             link
             type="primary"
-            @click="handleAdd(scope.row)"
+            @click="handleManage(scope.row)"
           >
-            补次
-          </ElButton>
-          <ElButton
-            v-hasPermi="['pay:vip-member:update']"
-            link
-            type="warning"
-            @click="handleReset(scope.row)"
-          >
-            重置
+            管理
           </ElButton>
           <ElButton
             v-hasPermi="['pay:vip-order:query']"
@@ -252,20 +254,43 @@ onMounted(handleRefresh)
     </ElTable>
   </ContentWrap>
 
-  <Dialog v-model="adjustVisible" title="补次">
-    <ElForm ref="adjustFormRef" :model="adjustForm" :rules="adjustRules" label-width="110px">
-      <ElFormItem label="补次数量" prop="addCount">
-        <ElInputNumber
-          v-model="adjustForm.addCount"
-          :min="1"
-          :step="1"
-          placeholder="在总次数上增加"
+  <!-- 会员管理弹窗：修改总次数/已用次数/备注（原补次/重置合并至此） -->
+  <Dialog v-model="manageVisible" title="会员管理" width="560px">
+    <ElForm ref="manageFormRef" :model="manageForm" :rules="manageRules" label-width="100px">
+      <ElFormItem label="设备指纹">
+        <span class="manage-readonly">{{ manageBaseInfo?.deviceFingerprint }}</span>
+      </ElFormItem>
+      <ElFormItem label="软件名称">
+        <span class="manage-readonly">{{ manageBaseInfo?.appName || '-' }}</span>
+      </ElFormItem>
+      <ElFormItem label="套餐名称">
+        <span class="manage-readonly">{{ manageBaseInfo?.packageName || '-' }}</span>
+      </ElFormItem>
+      <ElFormItem label="总次数" prop="totalQuota">
+        <ElInputNumber v-model="manageForm.totalQuota" :min="-1" :step="1" controls-position="right" />
+        <span class="manage-tip">-1 表示不限次数</span>
+      </ElFormItem>
+      <ElFormItem label="已用次数" prop="usedQuota">
+        <ElInputNumber v-model="manageForm.usedQuota" :min="0" :step="1" controls-position="right" />
+        <span class="manage-tip">改回 0 即"重置"</span>
+      </ElFormItem>
+      <ElFormItem label="剩余次数">
+        <span class="manage-readonly">{{ formatQuota(manageRemaining) }}</span>
+      </ElFormItem>
+      <ElFormItem label="备注" prop="remark">
+        <ElInput
+          v-model="manageForm.remark"
+          :rows="2"
+          maxlength="200"
+          placeholder="仅管理后台可见的备注信息"
+          show-word-limit
+          type="textarea"
         />
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="adjustLoading" type="primary" @click="submitAdd">确 定</ElButton>
-      <ElButton @click="adjustVisible = false">取 消</ElButton>
+      <ElButton :disabled="manageLoading" type="primary" @click="submitManage">确 定</ElButton>
+      <ElButton @click="manageVisible = false">取 消</ElButton>
     </template>
   </Dialog>
 
@@ -275,3 +300,19 @@ onMounted(handleRefresh)
   <!-- 订单记录弹窗 -->
   <VipOrderRecordModal ref="orderModalRef" />
 </template>
+
+<style scoped>
+/* 弹窗内只读展示信息 */
+.manage-readonly {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  word-break: break-all;
+}
+
+/* 输入框旁的辅助说明 */
+.manage-tip {
+  margin-left: 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+</style>

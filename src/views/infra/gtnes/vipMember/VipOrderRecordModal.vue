@@ -7,6 +7,8 @@ import { formatFenToYuan } from '@/utils'
 import {
   getVipOrderRecordPage,
   getVipOrderRecordStatistics,
+  refundVipOrderRecord,
+  syncVipOrderStatus,
   VipOrderRecordVO,
   VipOrderRecordStatisticsVO
 } from '@/api/infra/gtnes/vipOrder'
@@ -68,6 +70,52 @@ const handleQuery = () => {
   getList()
 }
 
+/** 发起退款（仅已支付且未退款过的订单），退款成功后会员权益需人工调整到期时间 */
+const refundingId = ref<number>()
+const handleRefund = async (row: VipOrderRecordVO) => {
+  if (refundingId.value) return // 防重复点击：上一次退款请求未结束时忽略
+  try {
+    const { value } = await ElMessageBox.prompt('请输入退款原因', `发起退款（全额 ${formatFenToYuan(row.price)}）`, {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputPattern: /\S/,
+      inputPlaceholder: '退款原因（必填）',
+      inputValue: '管理后台会员订单退款'
+    })
+    refundingId.value = row.id
+    await refundVipOrderRecord({ id: row.id, reason: value })
+    message.success('退款发起成功，退款到账后订单状态将自动更新为已退款')
+    getStatistics()
+    await getList()
+  } catch {
+    // 用户取消或输入为空
+  } finally {
+    refundingId.value = undefined
+  }
+}
+
+/** 同步支付状态：等待支付的订单主动向渠道查单，支付成功则补单开通会员（幂等） */
+const syncingId = ref<number>()
+const handleSync = async (row: VipOrderRecordVO) => {
+  syncingId.value = row.id
+  try {
+    const data = await syncVipOrderStatus(row.merchantOrderId)
+    if (data?.paid) {
+      message.success('同步成功：订单已支付，会员权益已开通')
+    } else if (data?.status === 30) {
+      message.warning('同步完成：支付单已关闭，订单未支付')
+    } else {
+      message.info('同步完成：渠道侧暂未查到支付结果，请稍后再试')
+    }
+  } catch {
+    message.error('同步支付状态失败')
+  } finally {
+    syncingId.value = undefined
+  }
+  getStatistics()
+  await getList()
+}
+
 defineExpose({ open })
 </script>
 
@@ -106,9 +154,38 @@ defineExpose({ open })
           {{ scope.row.payTime ? formatDateTime(scope.row.payTime) : '-' }}
         </template>
       </el-table-column>
+      <el-table-column label="退款时间" align="center" prop="refundTime" min-width="160">
+        <template #default="scope">
+          {{ scope.row.refundTime ? formatDateTime(scope.row.refundTime) : '-' }}
+        </template>
+      </el-table-column>
       <el-table-column label="下单时间" align="center" prop="createTime" min-width="160">
         <template #default="scope">
           {{ scope.row.createTime ? formatDateTime(scope.row.createTime) : '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="100" fixed="right">
+        <template #default="scope">
+          <el-button
+            v-if="scope.row.status === 10 && !scope.row.refundOrderId"
+            v-hasPermi="['pay:vip-order:refund']"
+            link
+            type="danger"
+            :loading="refundingId === scope.row.id"
+            @click="handleRefund(scope.row)"
+          >
+            退款
+          </el-button>
+          <el-button
+            v-if="scope.row.status === 0"
+            v-hasPermi="['pay:vip-order:query']"
+            link
+            type="primary"
+            :loading="syncingId === scope.row.id"
+            @click="handleSync(scope.row)"
+          >
+            同步状态
+          </el-button>
         </template>
       </el-table-column>
     </el-table>

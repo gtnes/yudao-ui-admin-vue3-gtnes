@@ -20,16 +20,18 @@ export interface VipMemberRespVO {
   totalQuota: number // 总次数；-1 表示不限次数
   usedQuota: number // 已用次数
   remainingQuota: number // 剩余次数；-1 表示不限次数
+  remark?: string // 备注（管理后台维护）
   expireTime?: Date
   payOrderId?: number
   createTime?: Date
 }
 
-/** 手动调整会员次数请求 */
-export interface VipMemberQuotaAdjustReqVO {
+/** 会员管理请求（总次数/已用次数/备注，未传字段不修改） */
+export interface VipMemberManageReqVO {
   id: number
-  mode: 'add' | 'reset' // add=补次（总次数+N），reset=重置已用次数为 0
-  addCount?: number // 补次数量，mode=add 时必填
+  totalQuota?: number // 总次数；-1 表示不限次数
+  usedQuota?: number // 已用次数
+  remark?: string // 备注
 }
 
 /** 查询会员列表 */
@@ -37,7 +39,7 @@ export const getVipMemberList = async (params: VipMemberPageReqVO) => {
   return await request.get<VipMemberRespVO[]>({ url: '/pay/vip/admin/members', params })
 }
 
-/** 手动补次或重置已用次数 */
-export const adjustVipMemberQuota = async (data: VipMemberQuotaAdjustReqVO) => {
-  return await request.post<boolean>({ url: '/pay/vip/admin/member/quota-adjust', data })
+/** 会员管理：修改总次数/已用次数/备注（原补次/重置接口已合并至此） */
+export const manageVipMember = async (data: VipMemberManageReqVO) => {
+  return await request.post<boolean>({ url: '/pay/vip/admin/member/manage', data })
 }

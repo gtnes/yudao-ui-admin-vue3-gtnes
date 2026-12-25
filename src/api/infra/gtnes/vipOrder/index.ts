@@ -19,6 +19,9 @@ export interface VipOrderRecordVO {
   payChannel?: string
   status: number
   payOrderId?: number
+  refundOrderId?: number // 支付退款单编号；非空表示已发起退款
+  refundPrice?: number // 退款金额，单位：分
+  refundTime?: string // 退款成功时间
   payTime?: string
   expireTime?: string
   createTime?: string
@@ -40,5 +43,27 @@ export const getVipOrderRecordStatistics = async (params: { deviceFingerprint: s
   return await request.get<VipOrderRecordStatisticsVO>({
     url: '/pay/vip/admin/order-records/statistics',
     params
+  })
+}
+
+/** 发起会员订单全额退款（管理后台，会员权益需人工调整） */
+export const refundVipOrderRecord = async (data: { id: number; reason?: string }) => {
+  return await request.post({ url: '/pay/vip/admin/order/refund', data })
+}
+
+/** 会员订单状态同步响应 */
+export interface VipOrderStatusRespVO {
+  merchantOrderId: string
+  status: number // 支付状态，参见 PayOrderStatusEnum 枚举
+  paid: boolean // 是否已支付
+  isMember: boolean // 当前设备是否会员有效
+  expireTime?: string // 会员到期时间
+}
+
+/** 主动同步会员订单支付状态（等待支付订单向渠道查单补单，幂等） */
+export const syncVipOrderStatus = async (merchantOrderId: string) => {
+  return await request.get<VipOrderStatusRespVO>({
+    url: '/pay/vip/order/status',
+    params: { merchantOrderId }
   })
 }
