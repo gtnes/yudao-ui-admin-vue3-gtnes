@@ -4,7 +4,7 @@ import type { FormInstance } from 'element-plus'
 
 import type { PayOrderPageItemRespVO, PayOrderPageReqVO } from '@/api/pay/order'
 
-import { exportOrder, getOrderPage } from '@/api/pay/order'
+import { exportOrder, getOrder, getOrderPage } from '@/api/pay/order'
 import { fenToYuanFormatter } from '@/utils'
 import { DICT_TYPE } from '@/utils/constants'
 import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
@@ -64,6 +64,25 @@ async function handleReset() {
 /** 查看支付订单详情 */
 function handleDetail(id: number) {
   detailRef.value?.open(id)
+}
+
+/** 同步支付状态：等待支付的订单主动向渠道查单（渠道已扣款的会更新为已支付并触发业务通知） */
+const syncingId = ref<number>()
+async function handleSync(row: PayOrderPageItemRespVO) {
+  syncingId.value = row.id
+  try {
+    const data = await getOrder(row.id, true)
+    if (data?.status === 10) {
+      message.success('同步成功：支付单已支付')
+    } else if (data?.status === 30) {
+      message.warning('同步完成：支付单已关闭')
+    } else {
+      message.info('同步完成：渠道侧暂未查到支付结果，请稍后再试')
+    }
+    await handleRefresh()
+  } finally {
+    syncingId.value = undefined
+  }
 }
 
 /** 导出支付订单 */
@@ -264,7 +283,7 @@ onMounted(async () => {
       />
       <ElTableColumn label="支付应用" align="center" prop="appName" width="100" />
       <ElTableColumn label="商品标题" align="center" prop="subject" width="180" />
-      <ElTableColumn label="操作" align="center" fixed="right">
+      <ElTableColumn label="操作" align="center" fixed="right" width="120">
         <template #default="scope">
           <ElButton
             type="primary"
@@ -273,6 +292,16 @@ onMounted(async () => {
             v-hasPermi="['pay:order:query']"
           >
             详情
+          </ElButton>
+          <ElButton
+            v-if="scope.row.status === 0"
+            type="primary"
+            link
+            :loading="syncingId === scope.row.id"
+            @click="handleSync(scope.row)"
+            v-hasPermi="['pay:order:query']"
+          >
+            同步
           </ElButton>
         </template>
       </ElTableColumn>

@@ -88,9 +88,12 @@ export const getRefundPage = async (params: PayRefundPageReqVO) => {
   })
 }
 
-/** 查询退款订单 */
-export const getRefund = async (id: number) => {
-  return await request.get<PayRefundDetailsRespVO>({ url: '/pay/refund/get?id=' + id })
+/** 查询退款订单（sync=true 时，等待退款的退款单会主动向渠道查单） */
+export const getRefund = async (id: number, sync?: boolean) => {
+  return await request.get<PayRefundDetailsRespVO>({
+    url: '/pay/refund/get',
+    params: { id, sync }
+  })
 }
 
 /** 导出退款订单 Excel */

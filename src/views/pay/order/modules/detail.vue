@@ -89,8 +89,28 @@ defineExpose({ open })
     <!-- 分割线 -->
     <ElDivider />
     <ElDescriptions :column="2" label-class-name="desc-label">
-      <ElDescriptionsItem label="商品标题">{{ detailData.subject }}</ElDescriptionsItem>
-      <ElDescriptionsItem label="商品描述">{{ detailData.body }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="商品标题">
+        <ElTooltip v-if="detailData.subject" placement="top" :show-after="300">
+          <template #content>
+            <span style="display: inline-block; max-width: 420px; white-space: normal; overflow-wrap: anywhere">
+              {{ detailData.subject }}
+            </span>
+          </template>
+          <span class="desc-ellipsis">{{ detailData.subject }}</span>
+        </ElTooltip>
+        <span v-else class="desc-ellipsis"></span>
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="商品描述">
+        <ElTooltip v-if="detailData.body" placement="top" :show-after="300">
+          <template #content>
+            <span style="display: inline-block; max-width: 420px; white-space: normal; overflow-wrap: anywhere">
+              {{ detailData.body }}
+            </span>
+          </template>
+          <span class="desc-ellipsis">{{ detailData.body }}</span>
+        </ElTooltip>
+        <span v-else class="desc-ellipsis"></span>
+      </ElDescriptionsItem>
       <ElDescriptionsItem label="支付渠道">
         <DictTag
           v-if="detailData.channelCode"
@@ -135,5 +155,14 @@ defineExpose({ open })
   color: #eb2f96;
   background: #fff0f6;
   border-color: #ffadd2;
+}
+
+/* 商品标题/商品描述超长省略，溢出时悬停显示 tooltip */
+.desc-ellipsis {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

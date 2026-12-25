@@ -4,7 +4,7 @@ import type { FormInstance } from 'element-plus'
 
 import type { PayRefundPageReqVO, PayRefundRespVO } from '@/api/pay/refund'
 
-import { exportRefund, getRefundPage } from '@/api/pay/refund'
+import { exportRefund, getRefund, getRefundPage } from '@/api/pay/refund'
 import { fenToYuanFormatter } from '@/utils'
 import { DICT_TYPE } from '@/utils/constants'
 import { getIntDictOptions, getStringDictOptions } from '@/utils/dict'
@@ -65,6 +65,25 @@ async function handleReset() {
 /** 查看退款订单详情 */
 function handleDetail(id: number) {
   detailRef.value?.open(id)
+}
+
+/** 同步退款状态：等待退款的退款单主动向渠道查单（渠道已退款的会更新为退款成功并触发业务通知） */
+const syncingId = ref<number>()
+async function handleSync(row: PayRefundRespVO) {
+  syncingId.value = row.id
+  try {
+    const data = await getRefund(row.id, true)
+    if (data?.status === 10) {
+      message.success('同步成功：退款单已退款成功')
+    } else if (data?.status === 20) {
+      message.warning('同步完成：渠道侧退款失败')
+    } else {
+      message.info('同步完成：渠道侧暂未查到退款结果，请稍后再试')
+    }
+    await handleRefresh()
+  } finally {
+    syncingId.value = undefined
+  }
 }
 
 /** 导出退款订单 */
@@ -278,7 +297,7 @@ onMounted(async () => {
           <span>{{ scope.row.appName }}</span>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" align="center" fixed="right">
+      <ElTableColumn label="操作" align="center" fixed="right" width="120">
         <template #default="scope">
           <ElButton
             type="primary"
@@ -287,6 +306,16 @@ onMounted(async () => {
             v-hasPermi="['pay:refund:query']"
           >
             详情
+          </ElButton>
+          <ElButton
+            v-if="scope.row.status === 0"
+            type="primary"
+            link
+            :loading="syncingId === scope.row.id"
+            @click="handleSync(scope.row)"
+            v-hasPermi="['pay:refund:query']"
+          >
+            同步
           </ElButton>
         </template>
       </ElTableColumn>
