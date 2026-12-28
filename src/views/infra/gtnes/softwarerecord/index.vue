@@ -178,6 +178,14 @@
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
+        <el-button
+          type="warning"
+          plain
+          @click="openMap"
+          v-hasPermi="['infra:software-record:query']"
+        >
+          <Icon icon="ep:map-location" class="mr-5px" /> 软件地图
+        </el-button>
       </el-form-item>
     </el-form>
   </ContentWrap>
@@ -273,6 +281,8 @@
   <!-- 表单弹窗：添加/修改 -->
   <SoftwareRecordForm ref="formRef" @success="getList" />
   <SoftwareRecordDetail ref="detailRef" />
+  <!-- 软件地图弹窗 -->
+  <SoftwareRecordMapModal ref="mapModalRef" />
 </template>
 
 <script setup lang="ts">
@@ -283,6 +293,7 @@ import download from '@/utils/download'
 import { SoftwareRecordApi, SoftwareRecordVO } from '@/api/infra/gtnes/softwarerecord'
 import SoftwareRecordForm from './SoftwareRecordForm.vue'
 import SoftwareRecordDetail from './SoftwareRecordDetail.vue'
+import SoftwareRecordMapModal from './SoftwareRecordMapModal.vue'
 
 /** 软件使用记录 列表 */
 defineOptions({ name: 'SoftwareRecord' })
@@ -409,6 +420,12 @@ const getTodayUpdateCount = (todayUpdateCount: number, updateTime: number) => {
 const detailRef = ref()
 const showDetail = (id: number) => {
   detailRef.value.open(id)
+}
+
+/** 软件地图：默认带入当前筛选的软件类别 */
+const mapModalRef = ref()
+const openMap = () => {
+  mapModalRef.value.open(queryParams.appType)
 }
 </script>
 

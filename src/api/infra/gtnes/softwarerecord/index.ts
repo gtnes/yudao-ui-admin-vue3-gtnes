@@ -46,5 +46,10 @@ export const SoftwareRecordApi = {
   // 获取软件使用记录统计
   getSoftwareRecordStatistics: async (appType: number) => {
     return await request.get({ url: `/infra/software-record/statistics`, params: { appType } })
+  },
+
+  // 获取软件使用记录国家分布统计（appType 不传时统计全部软件类别）
+  getSoftwareRecordCountryStats: async (appType?: number) => {
+    return await request.get({ url: `/infra/software-record/country-stats`, params: { appType } })
   }
 }
