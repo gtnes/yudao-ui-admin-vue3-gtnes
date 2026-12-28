@@ -157,12 +157,14 @@ defineExpose({ open })
   border-color: #ffadd2;
 }
 
-/* 商品标题/商品描述超长省略，溢出时悬停显示 tooltip */
+/* 商品标题/商品描述超长省略，溢出时悬停显示 tooltip；
+   用 inline-block 保证与标签同行显示（block 会把内容挤到标签下一行） */
 .desc-ellipsis {
-  display: block;
+  display: inline-block;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 </style>
