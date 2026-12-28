@@ -70,6 +70,19 @@ const handleQuery = () => {
   getList()
 }
 
+/** 刷新：重新拉取统计与当前列表（不重置页码） */
+const refreshing = ref(false)
+const handleRefresh = async () => {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    getStatistics()
+    await getList()
+  } finally {
+    refreshing.value = false
+  }
+}
+
 /** 发起退款（仅已支付且未退款过的订单），退款成功后会员权益需人工调整到期时间 */
 const refundingId = ref<number>()
 const handleRefund = async (row: VipOrderRecordVO) => {
@@ -120,7 +133,23 @@ defineExpose({ open })
 </script>
 
 <template>
-  <Dialog v-model="visible" title="订单记录" width="1000px">
+  <Dialog v-model="visible" width="1000px">
+    <!-- 标题 + 刷新按钮 -->
+    <template #title>
+      <div class="flex items-center">
+        <span>订单记录</span>
+        <el-tooltip content="刷新" placement="top">
+          <el-button
+            class="ml-6px !h-20px !w-20px !p-0"
+            circle
+            :loading="refreshing"
+            @click="handleRefresh"
+          >
+            <Icon v-if="!refreshing" icon="ep:refresh" :size="12" />
+          </el-button>
+        </el-tooltip>
+      </div>
+    </template>
     <!-- 设备与已支付统计 -->
     <div class="mb-10px flex items-center">
       <span class="text-14px font-bold">设备指纹：{{ deviceFingerprint }}</span>

@@ -7,7 +7,7 @@ export interface VipOrderRecordPageReqVO {
   deviceFingerprint: string
 }
 
-/** 会员订单记录项 */
+/** 会员订单记录项（status/payTime/refundTime 由后端实时关联 pay_order/pay_refund 返回） */
 export interface VipOrderRecordVO {
   id: number
   merchantOrderId: string
@@ -16,13 +16,12 @@ export interface VipOrderRecordVO {
   appType?: number
   packageName: string
   price: number // 支付金额，单位：分
-  payChannel?: string
-  status: number
+  status: number // 订单状态：实时关联 pay_order.status
   payOrderId?: number
   refundOrderId?: number // 支付退款单编号；非空表示已发起退款
-  refundPrice?: number // 退款金额，单位：分
-  refundTime?: string // 退款成功时间
-  payTime?: string
+  refundPrice?: number // 退款金额，单位：分（实时关联 pay_refund）
+  refundTime?: string // 退款成功时间（实时关联 pay_refund）
+  payTime?: string // 支付成功时间（实时关联 pay_order.successTime）
   expireTime?: string
   createTime?: string
 }
