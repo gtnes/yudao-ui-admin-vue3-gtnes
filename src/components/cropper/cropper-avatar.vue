@@ -28,6 +28,7 @@ const { getPrefixCls } = useDesign()
 const prefixCls = getPrefixCls('cropper-avatar')
 
 const sourceValue = ref(props.value) // 当前展示的图片 URL
+const avatarFailed = ref(false) // 头像 URL 加载失败标记
 const cropperModalRef = ref<InstanceType<typeof CropperModal>>()
 const getImageStyle = computed((): CSSProperties => {
   const width = `${`${props.width}`.replace(/px/, '')}px`
@@ -36,6 +37,11 @@ const getImageStyle = computed((): CSSProperties => {
 
 watchEffect(() => {
   sourceValue.value = props.value
+})
+
+// 头像 URL 变化（如重新上传）时重置失败标记，重新尝试加载新地址
+watch(sourceValue, () => {
+  avatarFailed.value = false
 })
 
 watch(
@@ -68,11 +74,13 @@ defineExpose({ open, close })
 <template>
   <div :class="prefixCls">
     <div class="user-info-head" @click="open()">
+      <!-- 自定义头像加载失败时回退为默认 GIF 头像，避免显示灰圆 -->
       <ElAvatar
-        :src="sourceValue || avatar"
+        :src="avatarFailed ? avatar : sourceValue || avatar"
         :style="getImageStyle"
         alt="avatar"
         class="img-circle"
+        @error="avatarFailed = true"
       />
     </div>
     <ElButton v-if="showBtn" :class="`${prefixCls}-upload-btn`" v-bind="btnProps" @click="open()">
@@ -134,6 +142,12 @@ $prefix-cls: #{$namespace}-cropper-avatar;
 .user-info-head {
   position: relative;
   display: inline-block;
+
+  // ElAvatar 默认行内展示，基线对齐会在头像下方留出空隙，导致 inset: 0 的悬停遮罩比头像高、不是正圆；
+  // 改为 flex 块级布局让容器与头像尺寸完全一致
+  :deep(.el-avatar) {
+    display: flex;
+  }
 }
 
 .img-circle {

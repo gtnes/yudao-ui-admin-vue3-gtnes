@@ -22,7 +22,15 @@ const { getPrefixCls } = useDesign()
 
 const prefixCls = getPrefixCls('user-info')
 
-const avatar = computed(() => userStore.user.avatar || avatarImg)
+const avatarFailed = ref(false)
+const avatar = computed(() => (avatarFailed.value ? '' : userStore.user.avatar) || avatarImg)
+// 头像 URL 变化（如个人中心重新上传）时重置失败标记，重新尝试加载新地址
+watch(
+  () => userStore.user.avatar,
+  () => {
+    avatarFailed.value = false
+  }
+)
 const userName = computed(() => userStore.user.nickname ?? 'Admin')
 
 const lockStore = useLockStore()
@@ -63,7 +71,13 @@ function toDocument() {
 <template>
   <ElDropdown class="header-action" :class="prefixCls" trigger="click">
     <div class="flex items-center">
-      <ElAvatar :src="avatar" alt="" class="!w-35px rounded-[50%]" />
+      <!-- 宽高一致保证正圆；自定义头像加载失败时回退为默认 GIF 头像 -->
+      <ElAvatar
+        :src="avatar"
+        alt=""
+        class="!w-35px !h-35px rounded-[50%]"
+        @error="avatarFailed = true"
+      />
       <span class="pl-[5px] text-14px text-[var(--top-header-text-color)] <lg:hidden">
         {{ userName }}
       </span>
