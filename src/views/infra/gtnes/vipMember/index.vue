@@ -62,12 +62,19 @@ function handleQueryReset() {
   handleRefresh()
 }
 
-/** 会员管理弹窗：修改总次数/已用次数/备注（原补次/重置合并至此） */
+/** 会员管理弹窗：修改总次数/已用次数/到期时间/备注（原补次/重置合并至此） */
 const manageVisible = ref(false)
 const manageLoading = ref(false)
 const manageFormRef = ref<FormInstance>()
 const manageBaseInfo = ref<VipMemberRespVO>()
-const manageForm = reactive<VipMemberManageReqVO>({ id: 0, totalQuota: 0, usedQuota: 0, remark: '' })
+const manageForm = reactive<VipMemberManageReqVO & { expireTimeLocal?: number }>({
+  id: 0,
+  totalQuota: 0,
+  usedQuota: 0,
+  expireTimeLocal: undefined,
+  expireTimeCleared: false,
+  remark: ''
+})
 const manageRules = reactive<FormRules>({
   totalQuota: [{ required: true, message: '总次数不能为空', trigger: 'blur' }],
   usedQuota: [{ required: true, message: '已用次数不能为空', trigger: 'blur' }]
@@ -85,6 +92,8 @@ function handleManage(row: VipMemberRespVO) {
   manageForm.id = row.id
   manageForm.totalQuota = row.totalQuota
   manageForm.usedQuota = row.usedQuota
+  manageForm.expireTimeLocal = row.expireTime ? new Date(row.expireTime).getTime() : undefined
+  manageForm.expireTimeCleared = !row.expireTime
   manageForm.remark = row.remark ?? ''
   manageVisible.value = true
 }
@@ -95,12 +104,20 @@ async function submitManage() {
   if (!valid) return
   manageLoading.value = true
   try {
-    await manageVipMember({
+    // 到期时间：勾选"长期有效"时清空；选了具体时间则按 epoch 毫秒提交；两者皆无则不修改
+    const payload: VipMemberManageReqVO = {
       id: manageForm.id,
       totalQuota: manageForm.totalQuota,
       usedQuota: manageForm.usedQuota,
       remark: manageForm.remark
-    })
+    }
+    if (manageForm.expireTimeCleared) {
+      payload.expireTimeCleared = true
+    } else if (manageForm.expireTimeLocal != null) {
+      // 日期选择器 value-format="x" 返回毫秒字符串，统一转为数字时间戳
+      payload.expireTime = Number(manageForm.expireTimeLocal)
+    }
+    await manageVipMember(payload)
     message.success('保存成功')
     manageVisible.value = false
     await handleRefresh()
@@ -277,6 +294,18 @@ onMounted(handleRefresh)
       <ElFormItem label="剩余次数">
         <span class="manage-readonly">{{ formatQuota(manageRemaining) }}</span>
       </ElFormItem>
+      <ElFormItem label="到期时间">
+        <div class="manage-expire-row">
+          <ElDatePicker
+            v-model="manageForm.expireTimeLocal"
+            :disabled="manageForm.expireTimeCleared"
+            placeholder="选择到期时间"
+            type="datetime"
+            value-format="x"
+          />
+          <ElCheckbox v-model="manageForm.expireTimeCleared">长期有效</ElCheckbox>
+        </div>
+      </ElFormItem>
       <ElFormItem label="备注" prop="remark">
         <ElInput
           v-model="manageForm.remark"
@@ -314,5 +343,12 @@ onMounted(handleRefresh)
   margin-left: 10px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+
+/* 到期时间行：日期选择器与"长期有效"勾选框同行 */
+.manage-expire-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 </style>

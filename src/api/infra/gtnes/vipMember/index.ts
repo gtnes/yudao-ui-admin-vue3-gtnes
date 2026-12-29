@@ -26,11 +26,13 @@ export interface VipMemberRespVO {
   createTime?: Date
 }
 
-/** 会员管理请求（总次数/已用次数/备注，未传字段不修改） */
+/** 会员管理请求（总次数/已用次数/到期时间/备注，未传字段不修改） */
 export interface VipMemberManageReqVO {
   id: number
   totalQuota?: number // 总次数；-1 表示不限次数
   usedQuota?: number // 已用次数
+  expireTime?: number // 到期时间（epoch 毫秒）；不传不修改
+  expireTimeCleared?: boolean // 是否清空到期时间（true = 恢复为长期有效）
   remark?: string // 备注
 }
 
